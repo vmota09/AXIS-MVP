@@ -59,7 +59,10 @@ treinado, apenas a função `detectar()` muda; o resto do sistema não é tocado
 
 ## Stack
 
-- Python 3.11+ / FastAPI / SQLite (arquivo, sem servidor)
+- Python 3.11+ / FastAPI / SQLite (arquivo, sem servidor). Se `DATABASE_URL`
+  existir, `app/banco.py` usa Postgres no lugar — é a única concessão, feita
+  porque o disco do Render free é efêmero. Não espalhe SQL pela aplicação:
+  todo acesso ao banco passa por `app/banco.py`.
 - Frontend: HTML + JS puro em `static/index.html`. **Não introduza React,
   Vue, build step ou bundler.** O app precisa rodar abrindo uma URL no celular.
 - PDF: WeasyPrint (opcional — o sistema funciona sem ele)
@@ -76,7 +79,9 @@ treinado, apenas a função `detectar()` muda; o resto do sistema não é tocado
 ## O que NÃO fazer agora
 
 - Autenticação e cadastro de usuário (fica para depois de validar o produto)
-- Supabase, Postgres, Docker Compose, filas, cache
+- Supabase, Docker Compose, filas, cache
+- ORM (SQLAlchemy e afins). O suporte a Postgres é SQL cru em `app/banco.py`,
+  e é para continuar assim enquanto houver uma tabela só
 - Treinar modelo próprio (só no mês 3, depois do dataset rotulado)
 - App nativo, React Native, Expo
 - Deploy com Kubernetes ou qualquer orquestrador
@@ -85,7 +90,7 @@ treinado, apenas a função `detectar()` muda; o resto do sistema não é tocado
 
 ```bash
 pip install -r requirements.txt
-pytest                                    # 54 testes devem passar
+pytest                                    # 92 testes devem passar
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 

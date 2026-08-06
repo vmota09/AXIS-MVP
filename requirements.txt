@@ -10,6 +10,11 @@ numpy>=2.0
 # Testes
 pytest>=8.0
 
+# Postgres — só é usado se DATABASE_URL existir. Sem a variável, o sistema
+# roda em SQLite e nem importa este pacote. Vem instalado para que plugar um
+# Postgres gratuito depois seja só definir a variável, sem rebuild de imagem.
+psycopg[binary]>=3.2
+
 # PDF — opcional. O sistema funciona sem, entregando HTML.
 # No Linux exige libs do sistema: apt-get install libpango-1.0-0 libpangoft2-1.0-0
 weasyprint>=63.0

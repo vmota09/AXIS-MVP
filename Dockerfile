@@ -1,7 +1,10 @@
-# Dockerfile pronto para Hugging Face Spaces (SDK: docker).
-# O Spaces publica na porta declarada em `app_port` no README.md — 7860.
+# Dockerfile único para Render e Hugging Face Spaces.
 #
-# Build local equivalente ao do Spaces:
+# A porta vem da variável PORT: o Render a injeta com um valor que muda a cada
+# deploy e derruba o serviço se a aplicação não escutar exatamente nela. Sem a
+# variável, cai em 7860, que é o `app_port` declarado no README para o Spaces.
+#
+# Build local:
 #   docker build --build-arg AXIS_COMMIT=$(git rev-parse HEAD) -t axis .
 #   docker run -p 7860:7860 -e AXIS_DADOS=/data -v axis_dados:/data axis
 
@@ -36,5 +39,9 @@ COPY --chown=axis . .
 ARG AXIS_COMMIT=""
 ENV AXIS_COMMIT=$AXIS_COMMIT
 
+# Porta padrão do Spaces. O Render ignora o EXPOSE e usa a variável PORT.
 EXPOSE 7860
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+
+# Forma shell (sem colchetes) porque a variável precisa ser expandida em tempo
+# de execução: com a forma JSON, o uvicorn receberia a string "${PORT}".
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}

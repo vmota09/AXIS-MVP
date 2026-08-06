@@ -64,7 +64,31 @@
   .msg { padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
   .msg.erro { background:#fef2f2; color:var(--erro); }
   .msg.info { background:#eff6ff; color:#1e40af; }
+  .msg.alerta { background:#fffbeb; color:#78350f; border-left:4px solid #d97706; }
   .oculto { display:none; }
+
+  /* Navegação entre telas */
+  .abas { display:flex; gap:8px; margin-top:12px; }
+  .abas button { flex:1; padding:9px; font-size:13px; background:rgba(255,255,255,.15);
+                 color:#fff; border:1px solid rgba(255,255,255,.35); }
+  .abas button.ativa { background:#fff; color:var(--azul); border-color:#fff; }
+
+  /* Resultado + histórico */
+  .placar { text-align:center; padding:18px 12px; border-radius:10px;
+            background:#f8fafc; border:2px solid var(--borda); margin-bottom:14px; }
+  .placar .n { font-size:42px; font-weight:800; line-height:1;
+               font-variant-numeric:tabular-nums; }
+  .placar .c { font-size:13px; font-weight:700; letter-spacing:.6px; margin-top:4px; }
+  .item { display:block; border:1px solid var(--borda); border-radius:10px;
+          padding:12px; margin-bottom:8px; text-decoration:none; color:inherit;
+          background:#fff; }
+  .item .top { display:flex; align-items:baseline; gap:8px; }
+  .item .local { font-weight:600; font-size:14px; flex:1; }
+  .item .ind { font-weight:800; font-variant-numeric:tabular-nums; }
+  .item .quando { font-size:11px; color:var(--cinza); margin-top:2px; }
+  .vazio { text-align:center; color:var(--cinza); font-size:13px; padding:18px 6px; }
+  .pilha button { margin-bottom:8px; }
+  .pilha button:last-child { margin-bottom:0; }
 </style>
 </head>
 <body>
@@ -72,9 +96,16 @@
 <header>
   <h1>AXIS</h1>
   <p>Auditoria de acessibilidade · NBR 9050</p>
+  <div class="abas">
+    <button id="abaAuditoria" class="ativa" type="button">Nova auditoria</button>
+    <button id="abaHistorico" type="button">Histórico</button>
+  </div>
 </header>
 
 <main>
+
+<!-- ================= TELA: AUDITORIA ================= -->
+<section id="telaAuditoria">
 
   <div class="card">
     <h2>1. Identificação</h2>
@@ -186,9 +217,55 @@
   </div>
 
   <div id="msg"></div>
+</section>
+
+<!-- ================= TELA: LAUDO PRONTO ================= -->
+<!-- Aparece no lugar do formulário assim que o laudo volta. Os dois downloads
+     usam o conteúdo que já está na memória do navegador: funcionam mesmo que
+     o servidor caia no segundo seguinte. -->
+<section id="telaResultado" class="oculto">
+  <div class="card">
+    <h2>Laudo gerado</h2>
+    <div class="placar">
+      <div class="n" id="resIndice">—</div>
+      <div class="c" id="resClasse"></div>
+      <div id="resLocal" style="font-size:12px;color:var(--cinza);margin-top:6px"></div>
+    </div>
+
+    <div class="msg alerta">
+      <b>Baixe agora.</b> Este servidor é gratuito e pode reiniciar a qualquer
+      momento, apagando o histórico. O arquivo salvo no seu aparelho é a cópia
+      que ninguém pode apagar.
+    </div>
+
+    <div class="pilha">
+      <button id="btnBaixarHtml" type="button">Baixar laudo (HTML)</button>
+      <button id="btnBaixarJson" class="sec" type="button">Baixar dados (JSON)</button>
+      <button id="btnVerLaudo" class="sec" type="button">Abrir laudo no navegador</button>
+      <button id="btnNova" class="sec" type="button">Nova auditoria</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TELA: HISTÓRICO ================= -->
+<section id="telaHistorico" class="oculto">
+  <div class="card">
+    <h2>Histórico</h2>
+    <p class="dica">Auditorias guardadas neste servidor. Exporte com
+      frequência: em hospedagem gratuita o armazenamento é temporário.</p>
+    <div id="avisoHistorico"></div>
+    <button id="btnExportar" type="button">Exportar tudo (.zip)</button>
+    <p class="dica" style="margin:10px 0 0">
+      O pacote traz os laudos em HTML e JSON, o backup completo e a planilha de
+      calibração em CSV para comparar o AXIS com a trena.</p>
+  </div>
+
+  <div id="listaHistorico"></div>
+</section>
+
 </main>
 
-<div class="barra">
+<div class="barra" id="barraEnviar">
   <button id="btnEnviar" type="button">Gerar laudo</button>
 </div>
 
@@ -340,7 +417,7 @@ $('btnEnviar').onclick = async () => {
   try {
     const r = await fetch('/api/auditar', { method: 'POST', body: fd });
     const dados = await r.json();
-    if (dados.id) { window.location.href = '/laudo/' + dados.id; return; }
+    if (dados.id) { mostrarResultado(dados); return; }
     $('msg').innerHTML = '<div class="msg erro">Erro: ' +
       (dados.erro || JSON.stringify(dados)) + '</div>';
   } catch (e) {
@@ -348,6 +425,169 @@ $('btnEnviar').onclick = async () => {
   }
   $('btnEnviar').disabled = false;
   $('btnEnviar').textContent = 'Gerar laudo';
+};
+
+// ===========================================================================
+// NAVEGAÇÃO — três telas, sem framework e sem build step (ver CLAUDE.md)
+// ===========================================================================
+function mostrarTela(nome) {
+  ['telaAuditoria', 'telaResultado', 'telaHistorico']
+    .forEach(t => $(t).classList.toggle('oculto', t !== nome));
+  // A barra fixa "Gerar laudo" só faz sentido no formulário.
+  $('barraEnviar').classList.toggle('oculto', nome !== 'telaAuditoria');
+  $('abaAuditoria').classList.toggle('ativa', nome !== 'telaHistorico');
+  $('abaHistorico').classList.toggle('ativa', nome === 'telaHistorico');
+  window.scrollTo(0, 0);
+}
+
+$('abaAuditoria').onclick = () => mostrarTela('telaAuditoria');
+$('abaHistorico').onclick = () => { mostrarTela('telaHistorico'); carregarHistorico(); };
+
+// ===========================================================================
+// DOWNLOAD LOCAL — a rede de segurança contra o disco efêmero do servidor
+// O conteúdo já está na memória do navegador; nada aqui volta a chamar a API.
+// ===========================================================================
+function baixar(conteudo, nomeArquivo, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nomeArquivo;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoga depois do clique: revogar na mesma volta do laço cancela o download
+  // em alguns navegadores móveis.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function nomeBase(laudo) {
+  const local = (laudo.local || 'laudo').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')   // tira acentos do nome do arquivo
+    .replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '')
+    .slice(0, 40).toLowerCase();
+  return 'axis_' + local + '_' + laudo.id;
+}
+
+let laudoAtual = null;
+
+function mostrarResultado(dados) {
+  laudoAtual = dados;
+  const cor = dados.indice_conformidade >= 90 ? 'var(--ok)'
+            : dados.indice_conformidade >= 60 ? 'var(--alerta)' : 'var(--erro)';
+  $('resIndice').textContent = dados.indice_conformidade + '%';
+  $('resIndice').style.color = cor;
+  $('resClasse').textContent = dados.classificacao;
+  $('resClasse').style.color = cor;
+  $('resLocal').textContent = dados.local;
+  mostrarTela('telaResultado');
+  $('btnEnviar').disabled = false;
+  $('btnEnviar').textContent = 'Gerar laudo';
+}
+
+$('btnBaixarHtml').onclick = () => {
+  // O HTML vem completo na resposta da API: um arquivo só, com o CSS embutido,
+  // que abre offline daqui a anos.
+  baixar(laudoAtual.laudo_html, nomeBase(laudoAtual) + '.html',
+         'text/html;charset=utf-8');
+};
+
+$('btnBaixarJson').onclick = () => {
+  const { laudo_html, ...dados } = laudoAtual;   // sem duplicar o HTML no JSON
+  baixar(JSON.stringify(dados, null, 2), nomeBase(laudoAtual) + '.json',
+         'application/json;charset=utf-8');
+};
+
+$('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id, '_blank');
+
+$('btnNova').onclick = () => {
+  // Limpa só as medições. Local e auditor costumam se repetir na mesma saída
+  // de campo, e redigitar em celular é o que mais cansa.
+  ['rampaInc', 'rampaLarg', 'rampaDesn', 'soleira', 'portaVao', 'calcada',
+   'macanetaAlt'].forEach(id => $(id).value = '');
+  ['macaneta', 'sia'].forEach(id => $(id).value = '');
+  [0, 1, 2].forEach(i => {
+    fotos[i] = null;
+    $('f' + i).value = '';
+    $('p' + i).classList.add('oculto');
+  });
+  $('msg').innerHTML = '';
+  mostrarTela('telaAuditoria');
+};
+
+// ===========================================================================
+// HISTÓRICO
+// ===========================================================================
+function formatarData(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString('pt-BR',
+    { day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit' });
+}
+
+async function carregarHistorico() {
+  const lista = $('listaHistorico');
+  const aviso = $('avisoHistorico');
+  lista.innerHTML = '<div class="vazio">Carregando…</div>';
+  aviso.innerHTML = '';
+
+  let dados;
+  try {
+    dados = await (await fetch('/api/auditorias')).json();
+  } catch (e) {
+    lista.innerHTML = '<div class="msg erro">Falha ao consultar o servidor: ' +
+      e.message + '</div>';
+    return;
+  }
+
+  if (!dados.total) {
+    // Não dá para distinguir "primeiro uso" de "o servidor reiniciou". O aviso
+    // cobre os dois casos sem afirmar o que não se sabe.
+    aviso.innerHTML =
+      '<div class="msg alerta"><b>Nenhuma auditoria neste servidor.</b> ' +
+      'Se você já gerou laudos antes, o servidor reiniciou e o histórico foi ' +
+      'apagado — em hospedagem gratuita o armazenamento é temporário. Os ' +
+      'arquivos que você baixou no aparelho continuam válidos.' +
+      (dados.banco === 'sqlite'
+        ? ' Para não perder de novo, configure um banco externo (DATABASE_URL).'
+        : '') + '</div>';
+    lista.innerHTML = '';
+    return;
+  }
+
+  lista.innerHTML = dados.auditorias.map(a => {
+    const cor = a.indice >= 90 ? 'var(--ok)'
+              : a.indice >= 60 ? 'var(--alerta)' : 'var(--erro)';
+    return '<a class="item" href="/laudo/' + a.id + '" target="_blank">' +
+      '<div class="top"><span class="local">' + escapar(a.local || 'Sem local') +
+      '</span><span class="ind" style="color:' + cor + '">' +
+      (a.indice ?? '—') + '%</span></div>' +
+      '<div class="quando">' + formatarData(a.criado_em) + ' · ' +
+      escapar(a.classificacao || '') + '</div></a>';
+  }).join('');
+}
+
+function escapar(texto) {
+  const d = document.createElement('div');
+  d.textContent = texto;
+  return d.innerHTML;
+}
+
+$('btnExportar').onclick = async () => {
+  const botao = $('btnExportar');
+  botao.disabled = true;
+  botao.textContent = 'Preparando…';
+  try {
+    const r = await fetch('/api/exportar/tudo');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const hoje = new Date().toISOString().slice(0, 10);
+    baixar(await r.blob(), 'axis_export_' + hoje + '.zip', 'application/zip');
+  } catch (e) {
+    $('avisoHistorico').innerHTML =
+      '<div class="msg erro">Falha ao exportar: ' + e.message + '</div>';
+  }
+  botao.disabled = false;
+  botao.textContent = 'Exportar tudo (.zip)';
 };
 </script>
 </body>

@@ -43,7 +43,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-Deve aparecer `54 passed`. Se aparecer, o motor de regras está funcionando e
+Deve aparecer `92 passed, 2 skipped`. Se aparecer, o motor de regras está funcionando e
 você já tem um produto — só falta a interface.
 
 ---
@@ -103,51 +103,138 @@ os campos de presença de elementos.
 
 ---
 
-## Passo 5 — Publicar
+## Passo 5 — Publicar no Render (grátis)
 
-**Hugging Face Spaces** (recomendado — HTTPS incluso, que é o que destrava o
-sensor de inclinação no celular):
+O mesmo `Dockerfile` serve para o Render e para o Hugging Face Spaces. A porta
+vem da variável `PORT`, que o Render injeta; sem ela, cai em 7860, que é o que
+o Spaces espera.
 
-1. Crie conta em https://huggingface.co
-2. New Space → SDK: **Docker** → Público ou Privado
-3. Suba os arquivos deste repositório:
+1. Suba o repositório para o GitHub
+2. Em https://render.com → **New → Web Service** → conecte o repositório
+3. Runtime **Docker**, plano **Free**. Não preencha *Start Command* — o
+   `Dockerfile` já faz a coisa certa
+4. Em *Environment*, adicione `GEMINI_API_KEY` (opcional, para a análise de
+   imagem)
 
-```bash
-git remote add space https://huggingface.co/spaces/SEU_USUARIO/axis
-git push space main
+Pronto. HTTPS incluso, que é o que destrava o sensor de inclinação no celular.
+
+> **Limites do plano free:** o serviço dorme após 15 minutos sem acesso e a
+> primeira visita depois disso demora ~1 minuto para responder. E o disco é
+> efêmero — veja a seção seguinte.
+
+**Alternativa: Hugging Face Spaces.** New Space → SDK **Docker** → `git push`
+para o remoto do Space. O cabeçalho YAML no topo deste README já configura
+tudo. Atenção: Spaces com SDK Docker rodam em compute e hoje exigem plano pago
+(PRO na conta pessoal) — confira em https://huggingface.co/pricing.
+
+---
+
+## Passo 5b — O disco é efêmero. Leia isto.
+
+No Render free (e no Spaces sem volume) **o disco é apagado a cada restart**.
+O servidor reinicia sozinho: em cada deploy, quando dorme por inatividade e
+quando a plataforma resolve mover o contêiner. Some o `axis.db`, somem os
+laudos gerados. Isso não é um defeito do AXIS: é como a hospedagem gratuita
+funciona.
+
+O sistema é construído para que isso não custe trabalho de campo:
+
+**1. Baixe o laudo assim que ele for gerado.** A tela de resultado oferece
+*Baixar laudo (HTML)* e *Baixar dados (JSON)*. Os dois arquivos são montados
+no próprio navegador, com o conteúdo que já veio na resposta — funcionam mesmo
+que o servidor caia no segundo seguinte. O HTML é autocontido: abre offline,
+sem internet, em qualquer navegador, daqui a anos.
+
+**2. Exporte tudo antes de fechar o dia.** Na aba *Histórico*, o botão
+**Exportar tudo (.zip)** baixa:
+
+```
+axis_export_2026-08-06.zip
+├── LEIA-ME.txt        instruções de preenchimento
+├── auditorias.csv     uma linha por auditoria
+├── calibracao.csv     uma linha por medida: AXIS × trena  ← entregável do mês
+├── auditorias.json    backup fiel do banco, restaurável
+└── laudos/            HTML + JSON de cada auditoria
 ```
 
-4. Em *Settings → Variables and secrets*, adicione o **secret** `GEMINI_API_KEY`
+Os CSV abrem direto no Excel em português (separador `;`, vírgula decimal,
+UTF-8 com BOM). A `calibracao.csv` já vem com as colunas `valor_referencia`,
+`diferenca` e `instrumento` em branco, para preencher com a trena em campo —
+é a planilha da Semana 2 e da Semana 4 do plano abaixo.
 
-O `Dockerfile` e o cabeçalho YAML no topo deste README já estão prontos. Cada
-push reconstrói o Space sozinho — acompanhe pela aba *Logs*.
+**3. Se o histórico aparecer vazio**, o app avisa na tela que o servidor pode
+ter reiniciado. Os arquivos que você já baixou continuam válidos.
 
-> Spaces com SDK Docker rodam em compute e hoje exigem plano pago (PRO na conta
-> pessoal). Confira em https://huggingface.co/pricing antes de contar com ele
-> como hospedagem gratuita. Alternativa: [Render](https://render.com), 750
-> horas/mês grátis, mesmo `Dockerfile`.
+### Plugar um Postgres gratuito (Neon + Render)
 
-### Guardar os laudos entre reinícios
+Para o histórico sobreviver aos restarts, defina a variável de ambiente
+`DATABASE_URL`. **Só isso** — nenhuma mudança de código, nenhum rebuild. Sem a
+variável, o sistema usa SQLite exatamente como hoje.
 
-O disco do contêiner é **efêmero**: sem volume, os laudos e o `axis.db` somem a
-cada rebuild. Para persistir, monte um volume no Space e adicione a *variable*
-`AXIS_DADOS` apontando para o caminho da montagem (ex.: `/data`).
+**Passo 1 — Criar o banco no Neon** (https://neon.tech, plano free, sem cartão)
 
-Sem a variável, o sistema grava em `dados/` dentro do contêiner e continua
-funcionando — só não sobrevive ao próximo push. Se o caminho configurado não
-for gravável, o AXIS avisa no *Logs* e cai para o disco efêmero em vez de
-derrubar o serviço no meio de uma auditoria.
+1. Crie a conta e depois um projeto. Escolha a região mais perto de você
+   (`aws-sa-east-1`, São Paulo, se estiver disponível — menos latência)
+2. No painel do projeto, clique no botão **Connect**
+3. Abre a janela *Connect to your database*. Deixe os campos como vieram
+   (branch `main`, database `neondb`) e **mantenha o *Connection pooling*
+   ligado**: o AXIS abre uma conexão por requisição, que é justamente o caso
+   em que o pooler ajuda
+4. Copie a string. Ela tem esta cara — repare no `-pooler` no nome do host:
+
+```
+postgresql://neondb_owner:SENHA@ep-cool-darkness-a1b2c3-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+```
+
+Copie inteira, **inclusive o `?sslmode=require...`**. O Neon exige TLS e
+recusa a conexão sem isso.
+
+**Passo 2 — Configurar no Render**
+
+1. No painel do Render, abra o serviço do AXIS
+2. Menu lateral → **Environment** → **Add Environment Variable**
+3. *Key*: `DATABASE_URL` · *Value*: a string que você copiou
+4. **Save changes**. O Render reinicia o serviço sozinho
+
+**Passo 3 — Conferir se pegou**
+
+```bash
+curl https://SEU_APP.onrender.com/api/versao
+```
+
+Se aparecer `"banco": "postgres"`, está valendo. Se aparecer `"sqlite"`, a
+conexão falhou: o AXIS registra o motivo no log (aba *Logs* do Render, procure
+por `AVISO`) e segue funcionando em SQLite em vez de recusar auditorias —
+perder o histórico é ruim, perder a auditoria que está sendo feita é pior.
+
+A tabela é criada sozinha na primeira inicialização, nos dois bancos. Não há
+migration para rodar.
+
+> O plano free do Neon suspende o banco após um tempo sem uso. A primeira
+> consulta depois disso demora um pouco mais para responder, e é normal.
+
+Outras opções que servem igual, porque a única exigência é ser Postgres:
+[Supabase](https://supabase.com) ou o Postgres do próprio Render.
+
+### Guardar os arquivos entre reinícios
+
+Onde houver volume persistente (Spaces com storage, disco pago do Render),
+aponte `AXIS_DADOS` para o caminho da montagem (ex.: `/data`). Sem a variável,
+o sistema grava em `dados/` dentro do contêiner e continua funcionando — só não
+sobrevive ao próximo restart. Se o caminho configurado não for gravável, o AXIS
+avisa no log e cai para o disco efêmero em vez de derrubar o serviço no meio de
+uma auditoria.
 
 ### Saber qual versão está no ar
 
 ```bash
-curl https://SEU_USUARIO-axis.hf.space/api/versao
+curl https://SEU_APP.onrender.com/api/versao
 ```
 
 ```json
 {"versao": "0.1.0", "commit": "9f3c1ab...", "commit_curto": "9f3c1ab",
- "fonte": "hugging_face", "space": "SEU_USUARIO/axis",
- "dados": "/data", "axis_dados": "/data"}
+ "fonte": "build", "space": null, "banco": "sqlite",
+ "dados": "/home/axis/app/dados", "axis_dados": null}
 ```
 
 `fonte` diz de onde veio o hash: `build` (build-arg `AXIS_COMMIT`), `git`
@@ -211,12 +298,18 @@ axis/
 │   ├── lrv.py             ← contraste cromático, sem IA
 │   ├── vision.py          ← camada de visão (descartável por projeto)
 │   ├── report.py          ← gerador de laudo HTML/PDF/JSON
+│   ├── banco.py           ← SQLite, ou Postgres se DATABASE_URL existir
+│   ├── exportar.py        ← pacote .zip de backup + planilha de calibração
 │   ├── versao.py          ← qual commit está no ar (/api/versao)
 │   └── main.py            ← API FastAPI
 ├── static/
-│   └── index.html         ← app de celular (câmera + inclinômetro)
+│   └── index.html         ← app de celular (câmera + inclinômetro + histórico)
 ├── tests/
+│   ├── conftest.py        ← garante que a suíte rode toda em SQLite
 │   ├── test_rules.py      ← 31 testes do motor de regras
+│   ├── test_banco.py      ← 15 testes de persistência
+│   ├── test_aplicacao_sobe.py ← 7 testes de inicialização (SQLite e Postgres)
+│   ├── test_exportar.py   ← 14 testes da exportação
 │   └── test_versao.py     ← 23 testes da identificação de versão
 └── dados/                 ← criado automaticamente (gitignored)
 ```

@@ -12,18 +12,15 @@ Abrir no celular: http://SEU_IP_LOCAL:8000  (mesmo Wi-Fi)
 import json
 import os
 import shutil
-import sqlite3
 import sys
 import uuid
-from contextlib import closing
-from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import rules, report, versao, vision
+from . import banco, exportar, rules, report, versao, vision
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -76,39 +73,8 @@ BANCO = DADOS / "axis.db"
 
 app = FastAPI(title="AXIS", version="0.1.0")
 
-
-# ---------------------------------------------------------------------------
-# Banco: SQLite é um arquivo. Suficiente para o MVP inteiro.
-# ---------------------------------------------------------------------------
-
-def init_db():
-    with closing(sqlite3.connect(BANCO)) as con:
-        con.execute("""CREATE TABLE IF NOT EXISTS auditorias (
-            id TEXT PRIMARY KEY,
-            criado_em TEXT NOT NULL,
-            local TEXT,
-            auditor TEXT,
-            indice REAL,
-            classificacao TEXT,
-            medicoes_json TEXT,
-            resultado_json TEXT
-        )""")
-        con.commit()
-
-
-init_db()
-
-
-def salvar_auditoria(id_: str, medicoes: dict, resultado: dict):
-    with closing(sqlite3.connect(BANCO)) as con:
-        con.execute(
-            "INSERT INTO auditorias VALUES (?,?,?,?,?,?,?,?)",
-            (id_, datetime.now().isoformat(timespec="seconds"),
-             resultado["local"], resultado.get("auditor"),
-             resultado["indice_conformidade"], resultado["classificacao"],
-             json.dumps(medicoes, ensure_ascii=False),
-             json.dumps(resultado, ensure_ascii=False)))
-        con.commit()
+# SQLite por padrão; Postgres se DATABASE_URL existir. Ver `app/banco.py`.
+BD = banco.abrir(BANCO)
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +97,7 @@ def versao_em_execucao():
     dados = versao.atual(app.version)
     dados["dados"] = str(DADOS)
     dados["axis_dados"] = os.getenv("AXIS_DADOS")
+    dados["banco"] = BD.motor
     return dados
 
 
@@ -171,21 +138,33 @@ async def auditar(
         resultado["deteccao_visual"] = flags_visao
 
     # 4. Persiste e gera arquivos
-    salvar_auditoria(id_, medicoes, resultado)
-    report.salvar_html(resultado, LAUDOS / f"{id_}.html")
+    BD.salvar(id_, medicoes, resultado)
+    html = report.gerar_html(resultado)
+    (LAUDOS / f"{id_}.html").write_text(html, encoding="utf-8")
     report.salvar_json(resultado, LAUDOS / f"{id_}.json")
 
-    return JSONResponse(resultado)
+    # O HTML volta junto na resposta para o app poder oferecer o download na
+    # hora. Em disco efêmero, essa cópia no celular do auditor pode ser a
+    # única que sobra — ela não depende deste servidor continuar de pé.
+    return JSONResponse({**resultado, "laudo_html": html})
 
 
 @app.get("/api/auditorias")
 def listar():
-    with closing(sqlite3.connect(BANCO)) as con:
-        con.row_factory = sqlite3.Row
-        linhas = con.execute(
-            "SELECT id, criado_em, local, indice, classificacao "
-            "FROM auditorias ORDER BY criado_em DESC LIMIT 100").fetchall()
-    return [dict(l) for l in linhas]
+    """Histórico. `total` em zero significa banco vazio — depois de um restart
+    em disco efêmero, é assim que a perda aparece para o app."""
+    return {"total": BD.contar(), "banco": BD.motor, "auditorias": BD.listar()}
+
+
+@app.get("/api/exportar/tudo")
+def exportar_tudo():
+    """Baixa tudo o que há no banco em um .zip: laudos, backup JSON e a
+    planilha de calibração. É a saída de emergência contra o disco efêmero."""
+    pacote = exportar.gerar_zip(BD.todas())
+    nome = exportar.nome_arquivo()
+    return Response(
+        content=pacote, media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
 
 @app.get("/laudo/{id_}", response_class=HTMLResponse)
