@@ -1,0 +1,16 @@
+.venv/
+venv/
+venv_py/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dados de auditoria: fotos podem conter rostos e placas (LGPD).
+# Nunca versione uploads.
+dados/
+*.db
+
+.env
+.DS_Store
+.idea/
+.vscode/

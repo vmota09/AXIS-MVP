@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<title>AXIS — Auditoria de Acessibilidade</title>
+<style>
+  :root { --azul:#1f4e79; --ok:#15803d; --erro:#b91c1c; --alerta:#a16207;
+          --borda:#e2e8f0; --cinza:#64748b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:#f1f5f9; color:#0f172a; padding-bottom:100px; }
+  header { background:var(--azul); color:#fff; padding:18px 16px;
+           padding-top:calc(18px + env(safe-area-inset-top)); }
+  header h1 { margin:0; font-size:20px; letter-spacing:-.3px; }
+  header p { margin:2px 0 0; font-size:11px; opacity:.75; }
+  main { padding:14px; max-width:640px; margin:0 auto; }
+  .card { background:#fff; border-radius:12px; padding:16px; margin-bottom:12px;
+          box-shadow:0 1px 3px rgba(0,0,0,.07); }
+  .card h2 { margin:0 0 4px; font-size:15px; color:var(--azul); }
+  .card .dica { font-size:12px; color:var(--cinza); margin:0 0 12px; line-height:1.45; }
+  label { display:block; font-size:12px; font-weight:600; color:#334155;
+          margin:12px 0 4px; }
+  input, select { width:100%; padding:11px 12px; font-size:16px;
+                  border:1px solid var(--borda); border-radius:8px;
+                  background:#fff; font-family:inherit; }
+  input:focus, select:focus { outline:2px solid var(--azul); border-color:var(--azul); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { width:100%; padding:14px; font-size:15px; font-weight:600;
+           border:0; border-radius:9px; background:var(--azul); color:#fff;
+           font-family:inherit; cursor:pointer; }
+  button:active { opacity:.85; }
+  button.sec { background:#fff; color:var(--azul); border:1.5px solid var(--azul); }
+  button:disabled { opacity:.45; }
+
+  /* Inclinômetro */
+  .nivel { text-align:center; padding:20px 12px; border-radius:10px;
+           background:#f8fafc; border:2px solid var(--borda); }
+  .nivel .valor { font-size:46px; font-weight:800; line-height:1;
+                  font-variant-numeric:tabular-nums; }
+  .nivel .un { font-size:15px; font-weight:600; color:var(--cinza); }
+  .nivel .graus { font-size:12px; color:var(--cinza); margin-top:6px; }
+  .nivel .veredito { margin-top:10px; font-size:13px; font-weight:700;
+                     letter-spacing:.4px; }
+  .bolha { height:8px; background:#e2e8f0; border-radius:4px; margin-top:14px;
+           position:relative; overflow:hidden; }
+  .bolha i { position:absolute; top:0; bottom:0; width:8px; border-radius:4px;
+             background:var(--azul); transition:left .08s linear; }
+
+  /* Fotos */
+  .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .slot { aspect-ratio:3/4; border:2px dashed var(--borda); border-radius:10px;
+          display:flex; flex-direction:column; align-items:center;
+          justify-content:center; font-size:10px; color:var(--cinza);
+          text-align:center; padding:6px; background:#f8fafc; overflow:hidden;
+          position:relative; }
+  .slot img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .slot .n { font-size:20px; font-weight:800; color:#cbd5e1; }
+
+  .barra { position:fixed; left:0; right:0; bottom:0; background:#fff;
+           border-top:1px solid var(--borda); padding:12px 14px;
+           padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+  .msg { padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
+  .msg.erro { background:#fef2f2; color:var(--erro); }
+  .msg.info { background:#eff6ff; color:#1e40af; }
+  .oculto { display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AXIS</h1>
+  <p>Auditoria de acessibilidade · NBR 9050</p>
+</header>
+
+<main>
+
+  <div class="card">
+    <h2>1. Identificação</h2>
+    <label for="local">Local auditado</label>
+    <input id="local" placeholder="Ex.: Hotel Bella Vista — Av. Atlântica, 1200">
+    <label for="auditor">Responsável pela coleta</label>
+    <input id="auditor" placeholder="Seu nome">
+  </div>
+
+  <!-- ================= INCLINÔMETRO ================= -->
+  <div class="card">
+    <h2>2. Inclinação da rampa</h2>
+    <p class="dica">
+      Apoie a lateral do celular sobre a superfície da rampa, no sentido da
+      subida, e toque em <b>Congelar leitura</b>. O sensor do aparelho mede o
+      ângulo com precisão típica de 0,1° a 0,5° — suficiente para o limite de
+      8,33% da norma, que equivale a 4,76°.
+    </p>
+
+    <div class="nivel">
+      <div><span class="valor" id="pct">—</span><span class="un">%</span></div>
+      <div class="graus" id="graus">aguardando sensor</div>
+      <div class="bolha"><i id="bolha" style="left:50%"></i></div>
+      <div class="veredito" id="veredito"></div>
+    </div>
+
+    <div id="avisoSensor" class="msg info oculto" style="margin-top:10px"></div>
+
+    <div class="grid2" style="margin-top:12px">
+      <button id="btnSensor" class="sec" type="button">Ativar sensor</button>
+      <button id="btnCongelar" type="button" disabled>Congelar leitura</button>
+    </div>
+
+    <label for="rampaInc">Inclinação registrada (%)</label>
+    <input id="rampaInc" type="number" step="0.01" inputmode="decimal"
+           placeholder="preenchido pelo sensor, ou digite">
+
+    <div class="grid2">
+      <div>
+        <label for="rampaLarg">Largura da rampa (m)</label>
+        <input id="rampaLarg" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
+      </div>
+      <div>
+        <label for="rampaDesn">Desnível vencido (m)</label>
+        <input id="rampaDesn" type="number" step="0.01" inputmode="decimal" placeholder="0,45">
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MEDIDAS ================= -->
+  <div class="card">
+    <h2>3. Medidas com trena</h2>
+    <p class="dica">Deixe em branco o que não medir. O sistema marca como
+      "não avaliado" — nunca inventa um valor.</p>
+
+    <div class="grid2">
+      <div>
+        <label for="soleira">Soleira da entrada (mm)</label>
+        <input id="soleira" type="number" step="1" inputmode="numeric" placeholder="15">
+      </div>
+      <div>
+        <label for="portaVao">Vão livre da porta (m)</label>
+        <input id="portaVao" type="number" step="0.01" inputmode="decimal" placeholder="0,80">
+      </div>
+      <div>
+        <label for="calcada">Faixa livre da calçada (m)</label>
+        <input id="calcada" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
+      </div>
+      <div>
+        <label for="macanetaAlt">Altura da maçaneta (m)</label>
+        <input id="macanetaAlt" type="number" step="0.01" inputmode="decimal" placeholder="1,05">
+      </div>
+    </div>
+
+    <label for="macaneta">Tipo de maçaneta</label>
+    <select id="macaneta">
+      <option value="">— não avaliado —</option>
+      <option value="alavanca">Alavanca</option>
+      <option value="bola">Bola / pomo</option>
+      <option value="barra">Barra antipânico</option>
+      <option value="automatica">Porta automática</option>
+    </select>
+
+    <label for="sia">Símbolo Internacional de Acesso (SIA)</label>
+    <select id="sia">
+      <option value="">— não avaliado —</option>
+      <option value="true">Presente</option>
+      <option value="false">Ausente</option>
+    </select>
+  </div>
+
+  <!-- ================= FOTOS ================= -->
+  <div class="card">
+    <h2>4. Registro fotográfico</h2>
+    <p class="dica">Três ângulos. A análise visual identifica quais elementos
+      existem; as medidas continuam vindo do sensor e da trena.</p>
+
+    <div class="fotos">
+      <label class="slot" for="f0"><span class="n">1</span>Fachada inteira<br>calçada até o topo da porta
+        <img id="p0" class="oculto"></label>
+      <label class="slot" for="f1"><span class="n">2</span>Detalhe do solo<br>piso tátil e soleira
+        <img id="p1" class="oculto"></label>
+      <label class="slot" for="f2"><span class="n">3</span>Porta e entrada<br>maçaneta e vão
+        <img id="p2" class="oculto"></label>
+    </div>
+    <input id="f0" type="file" accept="image/*" capture="environment" class="oculto">
+    <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
+    <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
+  </div>
+
+  <div id="msg"></div>
+</main>
+
+<div class="barra">
+  <button id="btnEnviar" type="button">Gerar laudo</button>
+</div>
+
+<script>
+// ===========================================================================
+// INCLINÔMETRO — o coração técnico do MVP.
+// O celular já é um inclinômetro calibrado. Não estimamos inclinação por foto:
+// lemos do acelerômetro, o que elimina o maior risco técnico do projeto.
+// ===========================================================================
+const LIMITE_PCT = 8.33;   // NBR 9050 — inclinação máxima de rampa
+let leituraAtiva = false, ultimaLeitura = null, amostras = [];
+
+const $ = id => document.getElementById(id);
+
+function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
+
+function aoOrientar(e) {
+  // beta  = inclinação frente/trás; gamma = inclinação lateral.
+  // Usamos o maior valor absoluto: funciona com o celular deitado em
+  // qualquer orientação sobre a rampa.
+  const beta = e.beta ?? 0, gamma = e.gamma ?? 0;
+  const graus = Math.abs(Math.abs(beta) > Math.abs(gamma) ? beta : gamma);
+  const gNorm = graus > 90 ? 180 - graus : graus;
+
+  // Média móvel de 8 amostras suaviza o tremor da mão.
+  amostras.push(gNorm);
+  if (amostras.length > 8) amostras.shift();
+  const media = amostras.reduce((a, b) => a + b, 0) / amostras.length;
+
+  ultimaLeitura = { graus: media, pct: grausParaPct(media) };
+  if (leituraAtiva) mostrar(ultimaLeitura);
+}
+
+function mostrar({ graus, pct }) {
+  $('pct').textContent = pct.toFixed(2);
+  $('graus').textContent = graus.toFixed(2) + '° medidos pelo sensor';
+
+  const ok = pct <= LIMITE_PCT;
+  const cor = ok ? 'var(--ok)' : 'var(--erro)';
+  $('pct').style.color = cor;
+  $('veredito').style.color = cor;
+  $('veredito').textContent = ok
+    ? '✓ CONFORME — dentro do limite de 8,33%'
+    : '✕ NÃO CONFORME — acima de 8,33%';
+
+  // Bolha: 0% na esquerda, 16,66% na direita, limite no centro.
+  $('bolha').style.left = Math.min(100, (pct / (LIMITE_PCT * 2)) * 100) + '%';
+  $('bolha').style.background = cor;
+}
+
+$('btnSensor').onclick = async () => {
+  // iOS 13+ exige permissão explícita a partir de um gesto do usuário.
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') throw new Error('Permissão negada');
+    }
+    window.addEventListener('deviceorientation', aoOrientar, true);
+    leituraAtiva = true;
+    $('btnCongelar').disabled = false;
+    $('btnSensor').textContent = 'Sensor ativo';
+    aviso('Sensor ativo. Apoie o celular na rampa e congele a leitura.', 'info');
+  } catch (err) {
+    aviso('Sensor indisponível neste dispositivo ou navegador (' + err.message +
+          '). Meça com nível/inclinômetro e digite o valor no campo abaixo. ' +
+          'No computador o sensor não existe — teste pelo celular.', 'erro');
+  }
+};
+
+$('btnCongelar').onclick = () => {
+  if (!ultimaLeitura) return aviso('Nenhuma leitura ainda. Mova o aparelho.', 'erro');
+  leituraAtiva = false;
+  $('rampaInc').value = ultimaLeitura.pct.toFixed(2);
+  $('btnCongelar').textContent = 'Congelado ✓';
+  setTimeout(() => { $('btnCongelar').textContent = 'Congelar leitura';
+                     leituraAtiva = true; }, 2500);
+};
+
+function aviso(texto, tipo) {
+  const el = $('avisoSensor');
+  el.textContent = texto;
+  el.className = 'msg ' + tipo;
+}
+
+// ===========================================================================
+// FOTOS — pré-visualização e redução antes de enviar (economiza dados e quota)
+// ===========================================================================
+const fotos = [null, null, null];
+
+[0, 1, 2].forEach(i => {
+  $('f' + i).addEventListener('change', async e => {
+    const arquivo = e.target.files[0];
+    if (!arquivo) return;
+    const reduzido = await reduzir(arquivo, 1280, 0.82);
+    fotos[i] = reduzido;
+    const img = $('p' + i);
+    img.src = URL.createObjectURL(reduzido);
+    img.classList.remove('oculto');
+  });
+});
+
+function reduzir(arquivo, maxLado, qualidade) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * escala);
+      c.height = Math.round(img.height * escala);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => resolve(new File([b], 'foto.jpg', { type: 'image/jpeg' })),
+               'image/jpeg', qualidade);
+    };
+    img.src = URL.createObjectURL(arquivo);
+  });
+}
+
+// ===========================================================================
+// ENVIO
+// ===========================================================================
+const num = id => { const v = $(id).value.trim(); return v === '' ? null : parseFloat(v); };
+const txt = id => { const v = $(id).value.trim(); return v === '' ? null : v; };
+
+$('btnEnviar').onclick = async () => {
+  const medicoes = {
+    local: txt('local') || 'Local não informado',
+    auditor: txt('auditor'),
+    data: new Date().toLocaleDateString('pt-BR'),
+    rampa_inclinacao_pct: num('rampaInc'),
+    rampa_largura_m: num('rampaLarg'),
+    rampa_desnivel_m: num('rampaDesn'),
+    soleira_desnivel_mm: num('soleira'),
+    porta_vao_livre_m: num('portaVao'),
+    calcada_faixa_livre_m: num('calcada'),
+    macaneta_altura_m: num('macanetaAlt'),
+    macaneta_tipo: txt('macaneta'),
+    sia_presente: $('sia').value === '' ? null : $('sia').value === 'true',
+  };
+  // Remove nulos: chave ausente = "não avaliado" no motor de regras.
+  Object.keys(medicoes).forEach(k => medicoes[k] == null && delete medicoes[k]);
+
+  const fd = new FormData();
+  fd.append('payload', JSON.stringify(medicoes));
+  fotos.filter(Boolean).forEach(f => fd.append('fotos', f));
+
+  $('btnEnviar').disabled = true;
+  $('btnEnviar').textContent = 'Analisando…';
+  try {
+    const r = await fetch('/api/auditar', { method: 'POST', body: fd });
+    const dados = await r.json();
+    if (dados.id) { window.location.href = '/laudo/' + dados.id; return; }
+    $('msg').innerHTML = '<div class="msg erro">Erro: ' +
+      (dados.erro || JSON.stringify(dados)) + '</div>';
+  } catch (e) {
+    $('msg').innerHTML = '<div class="msg erro">Falha de rede: ' + e.message + '</div>';
+  }
+  $('btnEnviar').disabled = false;
+  $('btnEnviar').textContent = 'Gerar laudo';
+};
+</script>
+</body>
+</html>

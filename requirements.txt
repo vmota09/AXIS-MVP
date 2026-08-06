@@ -1,0 +1,20 @@
+# Núcleo — necessário para rodar
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-multipart>=0.0.12
+
+# Processamento de imagem (cálculo de LRV) — sem IA, sem GPU
+pillow>=11.0
+numpy>=2.0
+
+# Testes
+pytest>=8.0
+
+# PDF — opcional. O sistema funciona sem, entregando HTML.
+# No Linux exige libs do sistema: apt-get install libpango-1.0-0 libpangoft2-1.0-0
+weasyprint>=63.0
+
+# NÃO ADICIONE:
+#   ultralytics    -> AGPL-3.0, incompatível com uso comercial fechado
+#   torch          -> só no mês 3, e apenas no ambiente de treino (Colab)
+#   supabase       -> SQLite basta até haver usuário real
