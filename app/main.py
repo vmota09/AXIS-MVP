@@ -11,7 +11,6 @@ Abrir no celular: http://SEU_IP_LOCAL:8000  (mesmo Wi-Fi)
 
 import json
 import os
-import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -20,9 +19,14 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import banco, exportar, rules, report, versao, vision
+from . import anonimizar, banco, config, exportar, rules, report, versao, vision
 
 BASE = Path(__file__).resolve().parent.parent
+
+# Carrega o `.env` ANTES de qualquer leitura de variável de ambiente — abaixo
+# `_resolver_dados()` já consulta AXIS_DADOS. Em produção o arquivo não existe
+# e as variáveis vêm do painel do serviço; ver `app/config.py`.
+config.carregar_env(BASE / ".env")
 
 # Diretório de dados configurável. Necessário porque alguns ambientes de
 # hospedagem (e alguns sistemas de arquivos de rede) não permitem escrita de
@@ -98,6 +102,9 @@ def versao_em_execucao():
     dados["dados"] = str(DADOS)
     dados["axis_dados"] = os.getenv("AXIS_DADOS")
     dados["banco"] = BD.motor
+    # Estado da camada de visão, sem expor a chave. Existe para responder em
+    # campo a "o Gemini está ligado neste deploy?" sem abrir o log do servidor.
+    dados["visao"] = config.estado_visao()
     return dados
 
 
@@ -114,12 +121,14 @@ async def auditar(
     medicoes = json.loads(payload)
     id_ = uuid.uuid4().hex[:12]
 
-    # 1. Salva fotos
+    # 1. Anonimiza e salva fotos. A ordem importa (RNF05/LGPD): o original
+    # nunca toca o disco. Como a camada de visão lê desses caminhos, é também
+    # a versão borrada que sobe para o Gemini. Ver `app/anonimizar.py`.
     caminhos = []
     for i, foto in enumerate(fotos[:3]):
         destino = UPLOADS / f"{id_}_{i}{Path(foto.filename or '.jpg').suffix}"
-        with destino.open("wb") as f:
-            shutil.copyfileobj(foto.file, f)
+        seguro, _ = anonimizar.anonimizar(await foto.read(), destino.name)
+        destino.write_bytes(seguro)
         caminhos.append(destino)
 
     # 2. Camada de visão (opcional — o sistema funciona sem ela)
