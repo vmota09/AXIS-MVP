@@ -181,3 +181,64 @@ def test_postgres_ida_e_volta(monkeypatch, tmp_path):
     bd.salvar("pg1", *auditoria(local="Atualizado"))
     assert bd.contar() == 1
     assert bd.listar()[0]["local"] == "Atualizado"
+
+
+# ---------------------------------------------------------------------------
+# Migração — bancos criados antes da responsabilidade técnica
+# ---------------------------------------------------------------------------
+
+def test_banco_antigo_ganha_a_coluna_de_responsavel(tmp_path):
+    """O banco que já está no celular do auditor é o banco antigo.
+
+    Sem a migração, abrir a versão nova sobre um arquivo existente quebraria
+    no primeiro INSERT — em campo, com a foto já tirada.
+    """
+    import sqlite3
+    arquivo = tmp_path / "antigo.db"
+    with sqlite3.connect(arquivo) as con:
+        con.execute("""CREATE TABLE auditorias (
+            id TEXT PRIMARY KEY, criado_em TEXT NOT NULL, local TEXT,
+            auditor TEXT, indice REAL, classificacao TEXT,
+            medicoes_json TEXT, resultado_json TEXT)""")
+
+    bd = banco.Banco("sqlite", caminho=arquivo).iniciar()
+
+    with sqlite3.connect(arquivo) as con:
+        colunas = {c[1] for c in con.execute(
+            "PRAGMA table_info(auditorias)").fetchall()}
+    assert "responsavel" in colunas
+
+    # e continua sendo possível gravar e ler
+    bd.salvar("abc123", {"local": "X"}, {
+        "local": "X", "auditor": None, "indice_conformidade": 50.0,
+        "classificacao": "PARCIALMENTE CONFORME",
+        "responsavel_tecnico": {"completo": False},
+    })
+    assert bd.contar() == 1
+
+
+def test_responsavel_completo_vai_para_a_coluna(tmp_path):
+    bd = banco.Banco("sqlite", caminho=tmp_path / "novo.db").iniciar()
+    bd.salvar("def456", {}, {
+        "local": "Y", "auditor": "Coleta", "indice_conformidade": 80.0,
+        "classificacao": "CONFORME",
+        "responsavel_tecnico": {
+            "completo": True, "nome": "Marcos Vitalis", "conselho": "CAU",
+            "registro": "A123456-7", "documento": "RRT",
+            "numero_documento": "RRT-987654",
+        },
+    })
+    registro = bd.listar()[0]
+    assert "Marcos Vitalis" in registro["responsavel"]
+    assert "RRT-987654" in registro["responsavel"]
+
+
+def test_responsavel_incompleto_nao_vira_texto_no_banco(tmp_path):
+    """Meia declaração não pode aparecer na listagem como se houvesse RT."""
+    bd = banco.Banco("sqlite", caminho=tmp_path / "novo2.db").iniciar()
+    bd.salvar("ghi789", {}, {
+        "local": "Z", "auditor": None, "indice_conformidade": 10.0,
+        "classificacao": "NÃO CONFORME",
+        "responsavel_tecnico": {"completo": False, "nome": "Fulano"},
+    })
+    assert bd.listar()[0]["responsavel"] == ""

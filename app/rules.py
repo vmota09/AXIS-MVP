@@ -17,6 +17,7 @@ from dataclasses import dataclass, asdict
 from typing import Any
 
 from . import nbr9050 as N
+from . import responsavel
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +300,9 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
         "local": medicoes.get("local", "Local não informado"),
         "data": medicoes.get("data"),
         "auditor": medicoes.get("auditor"),
+        # Quem coletou (`auditor`) e quem responde tecnicamente pelo laudo são
+        # papéis distintos — ver `app/responsavel.py`.
+        "responsavel_tecnico": responsavel.normalizar(medicoes),
         "norma": N.VERSAO_NORMA,
         "norma_verificada_oficialmente": N.VERIFICADO_CONTRA_NORMA_OFICIAL,
         "indice_conformidade": indice,

@@ -29,7 +29,10 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-COLUNAS_LISTA = ("id", "criado_em", "local", "auditor", "indice", "classificacao")
+from . import responsavel
+
+COLUNAS_LISTA = ("id", "criado_em", "local", "auditor", "responsavel",
+                 "indice", "classificacao")
 COLUNAS_COMPLETA = COLUNAS_LISTA + ("medicoes_json", "resultado_json")
 
 
@@ -78,12 +81,31 @@ class Banco:
                 criado_em TEXT NOT NULL,
                 local TEXT,
                 auditor TEXT,
+                responsavel TEXT,
                 indice {tipo_real},
                 classificacao TEXT,
                 medicoes_json TEXT,
                 resultado_json TEXT
             )""")
+            # Migração para bancos criados antes da responsabilidade técnica.
+            # `ADD COLUMN` é a única alteração de esquema que SQLite e Postgres
+            # aceitam igual, e é suficiente enquanto só acrescentarmos coluna.
+            # Sem isto, um banco antigo quebraria no INSERT — e o disco do
+            # auditor em campo é justamente o banco antigo.
+            for coluna in self._colunas_faltando(con):
+                con.execute(f"ALTER TABLE auditorias ADD COLUMN {coluna} TEXT")
         return self
+
+    def _colunas_faltando(self, con) -> list[str]:
+        """Colunas de COLUNAS_COMPLETA que ainda não existem na tabela."""
+        if self.motor == "postgres":
+            existentes = {l[0] for l in con.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'auditorias'").fetchall()}
+        else:
+            existentes = {l[1] for l in con.execute(
+                "PRAGMA table_info(auditorias)").fetchall()}
+        return [c for c in COLUNAS_COMPLETA if c not in existentes]
 
     def salvar(self, id_: str, medicoes: dict, resultado: dict,
                criado_em: str | None = None):
@@ -93,6 +115,7 @@ class Banco:
             criado_em or datetime.now().isoformat(timespec="seconds"),
             resultado["local"],
             resultado.get("auditor"),
+            responsavel.descricao(resultado.get("responsavel_tecnico") or {}),
             resultado["indice_conformidade"],
             resultado["classificacao"],
             json.dumps(medicoes, ensure_ascii=False),

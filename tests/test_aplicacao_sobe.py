@@ -84,7 +84,7 @@ def test_cria_o_arquivo_e_a_tabela_na_inicializacao(tmp_path):
         colunas = {c[1] for c in con.execute(
             "PRAGMA table_info(auditorias)").fetchall()}
     assert "auditorias" in tabelas
-    assert {"id", "criado_em", "local", "auditor", "indice",
+    assert {"id", "criado_em", "local", "auditor", "responsavel", "indice",
             "classificacao", "medicoes_json", "resultado_json"} == colunas
 
 

@@ -3,16 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f4e79">
+<meta name="theme-color" content="#101214">
+<link rel="icon" href="/icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>AXIS — Auditoria de Acessibilidade</title>
 <style>
-  :root { --azul:#1f4e79; --ok:#15803d; --erro:#b91c1c; --alerta:#a16207;
-          --borda:#e2e8f0; --cinza:#64748b; }
+  :root { --azul:#1f4e79; --grafite:#101214; --ok:#15803d; --erro:#b91c1c;
+          --alerta:#a16207; --borda:#e2e8f0; --cinza:#64748b; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
          background:#f1f5f9; color:#0f172a; padding-bottom:100px; }
-  header { background:var(--azul); color:#fff; padding:18px 16px;
+  header { background:var(--grafite); color:#fff; padding:18px 16px;
            padding-top:calc(18px + env(safe-area-inset-top)); }
+  header .marca { display:flex; align-items:center; gap:10px; margin-bottom:2px; }
+  header img.simbolo { width:26px; height:26px; flex-shrink:0; }
   header h1 { margin:0; font-size:20px; letter-spacing:-.3px; }
   header p { margin:2px 0 0; font-size:11px; opacity:.75; }
   main { padding:14px; max-width:640px; margin:0 auto; }
@@ -47,6 +54,11 @@
            position:relative; overflow:hidden; }
   .bolha i { position:absolute; top:0; bottom:0; width:8px; border-radius:4px;
              background:var(--azul); transition:left .08s linear; }
+  /* Estado congelado: precisa ser óbvio a um metro de distância, com o
+     celular no chão e sol na tela. */
+  .nivel.congelado { border-color:var(--azul); border-width:3px; background:#eff6ff; }
+  .congelado-rotulo { font-size:11px; font-weight:800; letter-spacing:1.2px;
+                      color:var(--azul); margin-bottom:10px; }
 
   /* Fotos */
   .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
@@ -94,7 +106,10 @@
 <body>
 
 <header>
-  <h1>AXIS</h1>
+  <div class="marca">
+    <img class="simbolo" src="/icons/axis-symbol-white.png" alt="" width="26" height="26">
+    <h1>AXIS</h1>
+  </div>
   <p>Auditoria de acessibilidade · NBR 9050</p>
   <div class="abas">
     <button id="abaAuditoria" class="ativa" type="button">Nova auditoria</button>
@@ -113,6 +128,27 @@
     <input id="local" placeholder="Ex.: Hotel Bella Vista — Av. Atlântica, 1200">
     <label for="auditor">Responsável pela coleta</label>
     <input id="auditor" placeholder="Seu nome">
+
+    <!-- Quem coleta e quem responde tecnicamente são papéis diferentes. Sem
+         os três dados abaixo o laudo sai marcado como sem responsabilidade
+         técnica assumida — ver app/responsavel.py. -->
+    <p class="dica" style="margin-top:14px">
+      <b>Responsabilidade técnica (opcional).</b> Preencha só se um
+      profissional habilitado assume o laudo. Os três campos são necessários:
+      sem qualquer um deles, o documento sai como levantamento interno.
+    </p>
+    <label for="respNome">Responsável técnico</label>
+    <input id="respNome" placeholder="Nome do arquiteto ou engenheiro">
+    <label for="respConselho">Conselho</label>
+    <select id="respConselho">
+      <option value="">— não informado —</option>
+      <option value="CAU">CAU — arquiteto e urbanista (RRT)</option>
+      <option value="CREA">CREA — engenharia (ART)</option>
+    </select>
+    <label for="respRegistro">Número de registro no conselho</label>
+    <input id="respRegistro" placeholder="Ex.: A123456-7">
+    <label for="respArtRrt">Número da ART / RRT</label>
+    <input id="respArtRrt" placeholder="Número do documento de responsabilidade">
   </div>
 
   <!-- ================= INCLINÔMETRO ================= -->
@@ -125,7 +161,8 @@
       8,33% da norma, que equivale a 4,76°.
     </p>
 
-    <div class="nivel">
+    <div class="nivel" id="nivel">
+      <div class="congelado-rotulo oculto" id="rotuloCongelado">● LEITURA CONGELADA</div>
       <div><span class="valor" id="pct">—</span><span class="un">%</span></div>
       <div class="graus" id="graus">aguardando sensor</div>
       <div class="bolha"><i id="bolha" style="left:50%"></i></div>
@@ -276,7 +313,13 @@
 // lemos do acelerômetro, o que elimina o maior risco técnico do projeto.
 // ===========================================================================
 const LIMITE_PCT = 8.33;   // NBR 9050 — inclinação máxima de rampa
-let leituraAtiva = false, ultimaLeitura = null, amostras = [];
+
+// `congelado` é o estado do botão de alternância. Enquanto verdadeiro, o
+// painel para de acompanhar o sensor e mantém o valor medido — sem prazo. A
+// medição em campo leva o tempo que levar: apoiar o celular, conferir se
+// assentou, anotar. Um destravamento automático mediria a mão do auditor
+// tirando o aparelho da rampa.
+let congelado = false, ultimaLeitura = null, amostras = [];
 
 const $ = id => document.getElementById(id);
 
@@ -296,7 +339,7 @@ function aoOrientar(e) {
   const media = amostras.reduce((a, b) => a + b, 0) / amostras.length;
 
   ultimaLeitura = { graus: media, pct: grausParaPct(media) };
-  if (leituraAtiva) mostrar(ultimaLeitura);
+  if (!congelado) mostrar(ultimaLeitura);
 }
 
 function mostrar({ graus, pct }) {
@@ -325,7 +368,6 @@ $('btnSensor').onclick = async () => {
       if (r !== 'granted') throw new Error('Permissão negada');
     }
     window.addEventListener('deviceorientation', aoOrientar, true);
-    leituraAtiva = true;
     $('btnCongelar').disabled = false;
     $('btnSensor').textContent = 'Sensor ativo';
     aviso('Sensor ativo. Apoie o celular na rampa e congele a leitura.', 'info');
@@ -336,14 +378,47 @@ $('btnSensor').onclick = async () => {
   }
 };
 
-$('btnCongelar').onclick = () => {
+$('btnCongelar').onclick = () => congelado ? descongelar() : congelar();
+
+function congelar() {
   if (!ultimaLeitura) return aviso('Nenhuma leitura ainda. Mova o aparelho.', 'erro');
-  leituraAtiva = false;
+  congelado = true;
+
+  // Congelar de novo é refazer a medida: sobrescreve o valor anterior.
   $('rampaInc').value = ultimaLeitura.pct.toFixed(2);
-  $('btnCongelar').textContent = 'Congelado ✓';
-  setTimeout(() => { $('btnCongelar').textContent = 'Congelar leitura';
-                     leituraAtiva = true; }, 2500);
-};
+  mostrar(ultimaLeitura);   // painel e campo mostram exatamente o mesmo número
+
+  $('btnCongelar').textContent = 'Nova leitura';
+  $('btnCongelar').classList.add('sec');
+  $('nivel').classList.add('congelado');
+  $('rotuloCongelado').classList.remove('oculto');
+  aviso('Leitura congelada em ' + ultimaLeitura.pct.toFixed(2) + '%, já gravada ' +
+        'no campo abaixo. Toque em "Nova leitura" para medir outro ponto.', 'info');
+}
+
+function descongelar() {
+  congelado = false;
+
+  // Zera a média móvel. Sem isto, as 8 amostras da rampa anterior entrariam
+  // na média da próxima e puxariam o resultado para o valor errado — inclusive
+  // para dentro do limite, que é o erro mais grave que este sistema pode
+  // cometer. Descartamos também a última leitura: enquanto o sensor não
+  // enviar dados novos, não há medida válida para congelar.
+  amostras = [];
+  ultimaLeitura = null;
+
+  $('btnCongelar').textContent = 'Congelar leitura';
+  $('btnCongelar').classList.remove('sec');
+  $('nivel').classList.remove('congelado');
+  $('rotuloCongelado').classList.add('oculto');
+
+  $('pct').textContent = '—';
+  $('pct').style.color = '';
+  $('graus').textContent = 'lendo o sensor…';
+  $('veredito').textContent = '';
+  aviso('Leitura ao vivo. O valor já gravado no campo continua lá até você ' +
+        'congelar de novo.', 'info');
+}
 
 function aviso(texto, tipo) {
   const el = $('avisoSensor');
@@ -394,6 +469,10 @@ $('btnEnviar').onclick = async () => {
   const medicoes = {
     local: txt('local') || 'Local não informado',
     auditor: txt('auditor'),
+    resp_nome: txt('respNome'),
+    resp_conselho: txt('respConselho'),
+    resp_registro: txt('respRegistro'),
+    resp_art_rrt: txt('respArtRrt'),
     data: new Date().toLocaleDateString('pt-BR'),
     rampa_inclinacao_pct: num('rampaInc'),
     rampa_largura_m: num('rampaLarg'),
@@ -500,11 +579,17 @@ $('btnBaixarJson').onclick = () => {
 $('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id, '_blank');
 
 $('btnNova').onclick = () => {
-  // Limpa só as medições. Local e auditor costumam se repetir na mesma saída
-  // de campo, e redigitar em celular é o que mais cansa.
+  // Limpa só as medições. Local, auditor e responsável técnico costumam se
+  // repetir na mesma saída de campo, e redigitar em celular é o que mais
+  // cansa — em especial o número da ART/RRT.
   ['rampaInc', 'rampaLarg', 'rampaDesn', 'soleira', 'portaVao', 'calcada',
    'macanetaAlt'].forEach(id => $(id).value = '');
   ['macaneta', 'sia'].forEach(id => $(id).value = '');
+
+  // Solta a leitura congelada: a auditoria seguinte não pode começar exibindo
+  // a inclinação do local anterior sobre os campos já vazios.
+  if (congelado) descongelar();
+  $('avisoSensor').className = 'msg info oculto';
   [0, 1, 2].forEach(i => {
     fotos[i] = null;
     $('f' + i).value = '';

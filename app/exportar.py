@@ -32,7 +32,8 @@ from datetime import datetime
 from . import report
 
 CABECALHO_AUDITORIAS = [
-    "id", "criado_em", "local", "auditor", "indice_conformidade",
+    "id", "criado_em", "local", "auditor", "responsavel_tecnico",
+    "indice_conformidade",
     "classificacao", "criterios_avaliados", "criterios_conformes",
     "criterios_nao_conformes", "criterios_nao_avaliados",
 ]
@@ -122,7 +123,8 @@ def _linhas_auditorias(auditorias: list[dict]) -> list[list]:
         r = a.get("resultado") or {}
         linhas.append([
             a["id"], a.get("criado_em", ""), a.get("local", ""),
-            a.get("auditor") or "", _numero(a.get("indice")),
+            a.get("auditor") or "", a.get("responsavel") or "",
+            _numero(a.get("indice")),
             a.get("classificacao", ""),
             r.get("criterios_avaliados", ""), r.get("criterios_conformes", ""),
             r.get("criterios_nao_conformes", ""), r.get("criterios_nao_avaliados", ""),
