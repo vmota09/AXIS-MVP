@@ -7,6 +7,15 @@ python-multipart>=0.0.12
 pillow>=11.0
 numpy>=2.0
 
+# Anonimização de rosto/placa (RNF05/LGPD) — Haar cascade, ver app/anonimizar.py.
+# Apache 2.0 (OpenCV) + MIT (empacotamento): livre para uso comercial fechado.
+# `headless` porque o servidor não tem tela e a variante completa arrasta GTK.
+# Travado em <5: o OpenCV 5 removeu o CascadeClassifier e as cascatas
+# empacotadas — com ele, a anonimização deixa de acontecer (sem quebrar nada,
+# o que é justamente o perigo). Migrar exige trocar o detector, não a versão.
+# O sistema sobe sem este pacote; as fotos só não são borradas, com AVISO no log.
+opencv-python-headless<5
+
 # Testes
 pytest>=8.0
 
