@@ -266,7 +266,13 @@ importante da semana.
 - [ ] Ajustar a lógica de leitura do sensor se houver viés sistemático
 
 ### Semana 3 — Ligar a visão
-- [ ] Configurar a chave do Gemini
+- [ ] Configurar a chave do Gemini: `cp .env.exemplo .env` e colar a chave de
+      https://aistudio.google.com/apikey (o `.env` nunca vai para o git)
+- [ ] Conferir que ligou: `/api/versao` deve mostrar `visao.configurada: true`
+- [ ] Gerar o gabarito e medir com a ferramenta de bancada:
+      `python3 ferramentas/aferir_visao.py gabarito fotos/ -o gabarito.csv`
+      preencher à mão, depois
+      `python3 ferramentas/aferir_visao.py rodar fotos/ --gabarito gabarito.csv`
 - [ ] Testar com 20 fotos que você já tem da APAE e do IFC
 - [ ] Anotar quantas vezes acertou por elemento (rampa, piso tátil, corrimão)
 - [ ] Esse número é a linha de base do seu modelo futuro
