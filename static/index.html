@@ -62,6 +62,33 @@
 
   /* Fotos */
   .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .regras-foto { background:#f8fafc; border-left:3px solid var(--grafite);
+                 padding:10px 12px; margin:10px 0 12px; font-size:13px; }
+  .regras-foto b { display:block; margin-bottom:5px; }
+  .regras-foto ul { margin:0; padding-left:18px; }
+  .regras-foto li { margin-bottom:4px; color:#475569; }
+  .comofoto { margin-top:10px; font-size:13px; }
+  .comofoto summary { cursor:pointer; font-weight:600; padding:8px 0;
+                      color:var(--azul); }
+  .cf { margin:6px 0 10px; }
+  .cf b { display:block; margin-bottom:2px; }
+  .cf p { margin:0; color:#475569; line-height:1.45; }
+  .lrv { margin-top:14px; border-top:1px solid #e2e8f0; padding-top:12px; }
+  .lrv h3 { margin:0 0 4px; font-size:14px; }
+  .lrv-tela { position:relative; display:inline-block; max-width:100%; }
+  .lrv-tela img { max-width:100%; display:block; border-radius:8px;
+                  cursor:crosshair; }
+  .lrv-ponto { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px;
+               border:3px solid #fff; border-radius:50%; background:#22d3ee;
+               box-shadow:0 0 0 2px rgba(0,0,0,.45); pointer-events:none; }
+  .lrv-ponto.b { background:#fbbf24; }
+  .lrv-res { margin-top:10px; padding:10px 12px; border-radius:8px;
+             background:#101214; color:#fff; font-size:13px; }
+  .lrv-res b { font-family:ui-monospace, Menlo, monospace; font-size:17px; }
+  .lrv-res .nota { display:block; margin-top:4px; color:#94a3b8; font-size:11px; }
+  .lrv-res.ruim { background:#7f1d1d; }
+  .lrv-res.ruim .nota { color:#fecaca; }
+  .lrv-limpar { margin-top:8px; }
   .slot { aspect-ratio:3/4; border:2px dashed var(--borda); border-radius:10px;
           display:flex; flex-direction:column; align-items:center;
           justify-content:center; font-size:10px; color:var(--cinza);
@@ -237,8 +264,23 @@
   <!-- ================= FOTOS ================= -->
   <div class="card">
     <h2>4. Registro fotográfico</h2>
-    <p class="dica">Três ângulos. A análise visual identifica quais elementos
-      existem; as medidas continuam vindo do sensor e da trena.</p>
+    <p class="dica">Três ângulos, cada um com um papel. A análise identifica
+      quais elementos existem; as medidas continuam vindo do sensor e da trena.</p>
+
+    <!-- Regras que valem para as três. A primeira não é estética: sombra
+         sobre uma superfície e não sobre a outra falseia o contraste de LRV,
+         e foi assim que uma medição de teste passou de 27 para 52 pontos. -->
+    <div class="regras-foto">
+      <b>Vale para as três fotos</b>
+      <ul>
+        <li><b>Luz igual em toda a cena.</b> Sem sol batendo em uma parte e
+          sombra na outra — é o que mais estraga a leitura.</li>
+        <li><b>Sem contraluz.</b> Fique de costas para o sol, não de frente.</li>
+        <li><b>Chegue perto.</b> O elemento tem que ocupar boa parte do quadro.</li>
+        <li><b>Celular na altura do peito</b>, apontando reto para a superfície.</li>
+        <li><b>Não fotografe pessoas.</b> O sistema borra rostos, mas erra.</li>
+      </ul>
+    </div>
 
     <div class="fotos">
       <label class="slot" for="f0"><span class="n">1</span>Fachada inteira<br>calçada até o topo da porta
@@ -248,6 +290,49 @@
       <label class="slot" for="f2"><span class="n">3</span>Porta e entrada<br>maçaneta e vão
         <img id="p2" class="oculto"></label>
     </div>
+
+    <!-- Instruções por foto. Cada bloco diz o que o sistema procura ali —
+         se o elemento não aparecer na foto certa, ele é dado como ausente. -->
+    <details class="comofoto">
+      <summary>Como tirar cada uma</summary>
+      <div class="cf">
+        <b>1 · Fachada inteira</b>
+        <p>De pé, a uns 3 passos de distância. Precisa aparecer a calçada em
+          frente, a entrada e o topo da porta no mesmo quadro. É esta foto que
+          mostra se existe rampa, degrau na entrada, corrimão e obstáculo na
+          calçada.</p>
+      </div>
+      <div class="cf">
+        <b>2 · Detalhe do solo</b>
+        <p>Aponte para baixo, a um passo do piso. Precisa aparecer a faixa de
+          piso tátil <i>e</i> o piso comum ao lado dela, na mesma foto e sob a
+          mesma luz — é dessa foto que sai a medida de contraste. Se só der
+          para pegar um dos dois, o contraste não pode ser calculado.</p>
+      </div>
+      <div class="cf">
+        <b>3 · Porta e entrada</b>
+        <p>De frente para a porta, com a folha inteira no quadro. Precisa dar
+          para ver a maçaneta e a placa de sinalização, se houver. Maçaneta
+          pequena demais na foto vira "indeterminado".</p>
+      </div>
+    </details>
+    <!-- Contraste de LRV medido na própria foto (VIS01 / NBR 16537).
+         Só aparece depois que a foto do solo existe: sem imagem não há o que
+         amostrar. Dois toques em vez de um campo numérico — o auditor não tem
+         como calcular LRV de cabeça, então este critério simplesmente nunca
+         era preenchido antes. -->
+    <div id="lrvPainel" class="oculto lrv">
+      <h3>Contraste do piso tátil</h3>
+      <p class="dica" id="lrvDica">Toque no <b>piso tátil</b> da foto acima.</p>
+      <div class="lrv-tela">
+        <img id="lrvImg" alt="foto do solo">
+        <span id="lrvA" class="lrv-ponto oculto"></span>
+        <span id="lrvB" class="lrv-ponto b oculto"></span>
+      </div>
+      <div id="lrvResultado" class="lrv-res oculto"></div>
+      <button type="button" id="lrvLimpar" class="sec lrv-limpar">Refazer amostras</button>
+    </div>
+
     <input id="f0" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
@@ -440,8 +525,145 @@ const fotos = [null, null, null];
     const img = $('p' + i);
     img.src = URL.createObjectURL(reduzido);
     img.classList.remove('oculto');
+    if (i === FOTO_DO_SOLO) {
+      // Foto trocada: as amostras antigas apontam para uma imagem que não
+      // existe mais. Mantê-las mediria a cor errada em silêncio.
+      lrvLimpar();
+      $('lrvImg').src = img.src;
+      $('lrvPainel').classList.remove('oculto');
+    }
   });
 });
+
+// ===========================================================================
+// CONTRASTE DE LRV (VIS01) — duas amostras tocadas na foto do solo
+// ===========================================================================
+// O cálculo de verdade é feito no servidor, por `app/contraste.py`. Aqui só
+// coletamos ONDE amostrar; o valor mostrado na tela é uma prévia para o
+// auditor perceber na hora que amostrou o lugar errado, e não o número que
+// vai para o laudo. Coordenadas normalizadas (0–1) porque a foto enviada é
+// reduzida: pixel de tela não corresponde a pixel de arquivo.
+const FOTO_DO_SOLO = 1;
+let lrvAmostras = { tatil: null, adjacente: null };
+
+function pontoRelativo(ev, img) {
+  const r = img.getBoundingClientRect();
+  const t = ev.touches ? ev.touches[0] : ev;
+  return [ (t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height ];
+}
+
+// Espelha as travas de `app/contraste.py`. O servidor é quem decide de
+// verdade; isto existe para o auditor descobrir a foto ruim EM CAMPO, com o
+// piso ainda na frente dele, e não ao abrir o laudo em casa.
+const LRV_DISPERSAO_MAX = 15;    // metade do exigido pela NBR 16537
+const LRV_SATURADA_MAX = 0.20;
+const LRV_MINIMO = 10;           // abaixo disso é sombra, não é a cor do piso
+const LRV_JANELA = 0.08;         // maior que o passo das calotas do piso tátil
+
+function lrvAmostrar(img, ponto) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const lado = Math.max(2, Math.round(Math.min(c.width, c.height) * LRV_JANELA));
+  const x = Math.max(0, Math.min(Math.round(ponto[0] * c.width) - (lado >> 1), c.width - lado));
+  const y = Math.max(0, Math.min(Math.round(ponto[1] * c.height) - (lado >> 1), c.height - lado));
+  const d = ctx.getImageData(x, y, lado, lado).data;
+
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92
+                                                   : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const canal = [[], [], []];
+  const porPixel = [];
+  let saturados = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i+1], b = d[i+2];
+    canal[0].push(r); canal[1].push(g); canal[2].push(b);
+    porPixel.push((0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)) * 100);
+    // Pixel inteiro no alto ou inteiro embaixo — não canal isolado, senão o
+    // amarelo do piso tátil (R=255) seria reprovado sempre.
+    if (Math.min(r,g,b) >= 250 || Math.max(r,g,b) <= 5) saturados++;
+  }
+  const mediana = a => { const o = a.slice().sort((p,q) => p-q); return o[o.length >> 1]; };
+  const pct = (a, q) => { const o = a.slice().sort((p,q2) => p-q2);
+                          return o[Math.min(o.length-1, Math.floor(o.length*q))]; };
+  const [r, g, b] = canal.map(mediana);
+  return {
+    lrv: (0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)) * 100,
+    dispersao: pct(porPixel, 0.75) - pct(porPixel, 0.25),
+    saturada: saturados / porPixel.length,
+  };
+}
+
+function lrvAtualizar() {
+  const img = $('lrvImg');
+  const res = $('lrvResultado');
+  if (!lrvAmostras.tatil) {
+    $('lrvDica').innerHTML = 'Toque no <b>piso tátil</b> da foto acima.';
+    res.classList.add('oculto'); return;
+  }
+  if (!lrvAmostras.adjacente) {
+    $('lrvDica').innerHTML = 'Agora toque no <b>piso adjacente</b>, ao lado da faixa.';
+    res.classList.add('oculto'); return;
+  }
+  $('lrvDica').textContent = 'Duas amostras coletadas.';
+  const a = lrvAmostrar(img, lrvAmostras.tatil);
+  const b = lrvAmostrar(img, lrvAmostras.adjacente);
+  const dif = Math.abs(a.lrv - b.lrv);
+
+  const problemas = [];
+  [['piso tátil', a], ['piso adjacente', b]].forEach(([nome, am]) => {
+    if (am.saturada > LRV_SATURADA_MAX)
+      problemas.push('a amostra do ' + nome + ' está estourada de luz ou no '
+        + 'escuro — refaça sem sol direto nem sombra dura sobre o piso');
+    if (am.dispersao > LRV_DISPERSAO_MAX)
+      problemas.push('a amostra do ' + nome + ' pegou mais de uma superfície '
+        + '(junta, sombra ou dois materiais) — toque no meio de um piso só');
+    // Sombra sobre UMA das amostras infla a diferença e produz falso
+    // "conforme". É o erro mais grave que este módulo pode cometer.
+    if (am.lrv < LRV_MINIMO)
+      problemas.push('a amostra do ' + nome + ' está escura demais — é sombra, '
+        + 'não a cor do piso. As duas superfícies precisam estar sob a mesma luz');
+  });
+
+  // NÃO julgamos conformidade aqui: quem compara com a norma é o motor de
+  // regras, e o limite mora em nbr9050.py.
+  if (problemas.length) {
+    res.className = 'lrv-res ruim';
+    res.innerHTML = '<b>Amostra não serve</b><span class="nota">'
+      + problemas.join('. ') + '. Sem isso o critério fica "não avaliado".</span>';
+  } else {
+    res.className = 'lrv-res';
+    res.innerHTML = '<b>' + dif.toFixed(1) + '</b> pontos de diferença de LRV'
+      + '<span class="nota">tátil ' + a.lrv.toFixed(1) + ' · adjacente '
+      + b.lrv.toFixed(1) + ' — prévia na tela; o laudo recalcula sobre a foto '
+      + 'enviada.</span>';
+  }
+  res.classList.remove('oculto');
+}
+
+function lrvMarcar(ev) {
+  ev.preventDefault();
+  const img = $('lrvImg');
+  const ponto = pontoRelativo(ev, img);
+  if (ponto.some(v => v < 0 || v > 1)) return;
+  const primeiro = !lrvAmostras.tatil;
+  if (primeiro) lrvAmostras.tatil = ponto; else lrvAmostras.adjacente = ponto;
+  const alvo = $(primeiro ? 'lrvA' : 'lrvB');
+  alvo.style.left = (ponto[0] * 100) + '%';
+  alvo.style.top = (ponto[1] * 100) + '%';
+  alvo.classList.remove('oculto');
+  lrvAtualizar();
+}
+
+function lrvLimpar() {
+  lrvAmostras = { tatil: null, adjacente: null };
+  ['lrvA', 'lrvB'].forEach(id => $(id).classList.add('oculto'));
+  lrvAtualizar();
+}
+
+$('lrvImg').addEventListener('click', lrvMarcar);
+$('lrvImg').addEventListener('touchstart', lrvMarcar, { passive: false });
+$('lrvLimpar').onclick = lrvLimpar;
 
 function reduzir(arquivo, maxLado, qualidade) {
   return new Promise(resolve => {
@@ -484,6 +706,15 @@ $('btnEnviar').onclick = async () => {
     macaneta_tipo: txt('macaneta'),
     sia_presente: $('sia').value === '' ? null : $('sia').value === 'true',
   };
+
+  // Só vai se as duas amostras existirem: uma amostra sozinha não é medida.
+  if (lrvAmostras.tatil && lrvAmostras.adjacente) {
+    medicoes.lrv_amostras = {
+      foto: FOTO_DO_SOLO,
+      tatil: lrvAmostras.tatil,
+      adjacente: lrvAmostras.adjacente,
+    };
+  }
   // Remove nulos: chave ausente = "não avaliado" no motor de regras.
   Object.keys(medicoes).forEach(k => medicoes[k] == null && delete medicoes[k]);
 
@@ -595,6 +826,9 @@ $('btnNova').onclick = () => {
     $('f' + i).value = '';
     $('p' + i).classList.add('oculto');
   });
+  // As amostras de LRV são de uma foto que acabou de sair de cena.
+  lrvLimpar();
+  $('lrvPainel').classList.add('oculto');
   $('msg').innerHTML = '';
   mostrarTela('telaAuditoria');
 };

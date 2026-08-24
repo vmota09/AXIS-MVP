@@ -70,7 +70,7 @@ def test_estado_visao_nunca_devolve_a_chave(ambiente_limpo):
 
 
 def test_estado_visao_reporta_modelo_padrao(ambiente_limpo):
-    assert estado_modelo() == "gemini-2.5-flash-lite"
+    assert estado_modelo() == "gemini-3.5-flash-lite"
 
 
 def estado_modelo() -> str:

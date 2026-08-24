@@ -97,7 +97,8 @@ set GEMINI_API_KEY=sua_chave_aqui           # Windows
 
 3. Reinicie o servidor.
 
-Limite gratuito: 1.000 requisições por dia com o `gemini-2.5-flash-lite`.
+Modelo padrão: `gemini-3.5-flash-lite` (o `2.5` foi descontinuado para
+contas novas).
 Sem a chave, o sistema continua funcionando — só não preenche automaticamente
 os campos de presença de elementos.
 

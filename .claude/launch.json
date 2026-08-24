@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "axis",
+      "runtimeExecutable": "./rodar.sh",
+      "runtimeArgs": ["--rapido"],
+      "port": 8000
+    }
+  ]
+}

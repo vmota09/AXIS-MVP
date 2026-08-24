@@ -32,6 +32,97 @@ sempre a solução mais simples que funcione.
 
 6. **Escreva o teste antes da regra.** Rode `pytest` antes de todo commit.
 
+7. **A foto é o produto — minimize o preenchimento manual.** A proposta de
+   valor do AXIS é bater foto e receber laudo. Cada parâmetro que sai da
+   imagem vale mais que um campo de formulário, e cada campo manual a menos é
+   ganho comercial direto. Ao projetar qualquer critério novo, a primeira
+   pergunta é "isto pode sair da foto?" e só depois "que campo eu crio?".
+   Isso **não** flexibiliza a regra nº4: ver "Doutrina da imagem" abaixo.
+
+
+## Doutrina da imagem — como a regra nº7 convive com a nº4
+
+A regra nº7 quer o máximo de norma saindo da foto. A regra nº4 proíbe o VLM
+de produzir número. As duas convivem porque **a fronteira que importa não é
+"foto x digitado", é "medido x chutado"**.
+
+Uma foto pode gerar número legítimo. O que não pode é um modelo de linguagem
+olhar a imagem e opinar que a rampa "parece ter uns 9%". A pergunta de
+aceitação para qualquer medida nova é uma só: *dois auditores diferentes, com
+a mesma foto, chegariam ao mesmo número por um caminho auditável?*
+
+**Três origens de número são legítimas:**
+
+1. **Sensor do aparelho.** Inclinômetro para ângulo. Já implementado, é a
+   medida mais confiável que temos.
+2. **Colorimetria determinística sobre os pixels.** O LRV é o caso modelo:
+   amostra a cor, converte sRGB para luminância relativa por fórmula fixa
+   (ITU-R BT.709), devolve número. Sem modelo, sem GPU, reprodutível.
+   `app/lrv.py`.
+3. **Fotogrametria com referência de escala no quadro.** Um marcador de
+   dimensão conhecida na cena permite calcular a homografia e converter pixel
+   em centímetro no plano do marcador. É geometria fechada, não estimativa.
+   O OpenCV já é dependência do projeto e traz ArUco embutido (`cv2.aruco`) —
+   nenhum pacote novo, nenhuma licença nova.
+
+**O que continua proibido, sem exceção:**
+
+- VLM devolvendo medida. O `responseSchema` de `app/vision.py` restringe a
+  booleano e enum, e é assim que fica.
+- Profundidade monocular por rede neural usada como medida. Pode existir como
+  estimativa rotulada na tela, nunca como entrada de critério de conformidade.
+- Qualquer medida derivada de foto **sem declarar origem e incerteza** no
+  laudo. Se o número veio de fotogrametria, o laudo diz isso e diz a margem.
+
+## Referência de escala — decisão de produto (ago/2026)
+
+**Imprimir NÃO é opção.** Decisão explícita da equipe, tomada depois de ver o
+protótipo do alvo A4. Qualquer caminho que dependa de o auditor imprimir uma
+folha, colar em papelão e levar a campo está descartado como via principal —
+não porque não funcione tecnicamente (funciona: erro abaixo de 0,5% em
+simulação), mas porque quebra a promessa do produto, que é bater foto e
+receber laudo.
+
+**A via principal é medir com objeto comum que o auditor já tem no bolso.**
+O formato cartão (ISO 7810 — cartão de crédito, CNH, RG) é o candidato
+natural: 85,6 × 54 mm, padronizado no mundo inteiro, e todo mundo carrega um.
+Medido em simulação, oito ângulos, medindo uma porta de 900 mm:
+
+| Referência | Erro médio | Pior caso |
+| --- | --- | --- |
+| cartão AXIS impresso (120 mm) | 10,3 mm | 41,5 mm |
+| cartão de crédito / CNH (85,6 mm) | 5,9 mm | 10,2 mm |
+| moeda de R$ 1 (27 mm) | 122,4 mm | 228,0 mm |
+
+**Correção de uma afirmação anterior:** chegou a ser dito que o erro escala
+com o tamanho do marcador e que isso decidiria o tamanho do alvo. O princípio
+é real, mas os dados acima não sustentam preferir 120 mm a 85,6 mm — a
+diferença está dentro do ruído da simulação. O que os dados mostram é que
+**objeto pequeno demais quebra**: a moeda erra 12 cm numa porta.
+
+**Dificuldade honesta desta via, a resolver quando ela entrar:** cartão liso
+não tem padrão ArUco. Detectar um retângulo sem marcação é bem mais frágil —
+exige detecção de bordas, confunde com qualquer outro retângulo da cena e
+localiza cantos com menos precisão. É o problema central a resolver, e é ele
+que decide se a via do objeto comum é viável. Não subestimar.
+
+**Status:** adiado para depois do MVP, por decisão da equipe. O MVP fica com
+o que não depende de escala — detecção de elementos e captura guiada.
+
+**Consequência prática do marcador de escala:** ele vira parte do produto, não
+um detalhe técnico. Um cartão impresso que o auditor apoia na cena destrava,
+de uma vez, a maior parte das medidas lineares da norma — largura de faixa
+livre, largura de rampa, vão de porta, largura de piso tátil, diâmetro e
+afastamento de corrimão. Sem ele, esses parâmetros só existem como campo
+digitado. Limite honesto a respeitar: um marcador mede bem **no plano em que
+está apoiado**; altura fora desse plano exige segundo marcador ou permanece
+manual.
+
+**Meta a perseguir e a medir:** hoje, com o formulário 100% preenchido à mão,
+o sistema avalia 9 dos 22 parâmetros. O objetivo da regra nº7 é inverter a
+proporção — o número de campos manuais obrigatórios é métrica de produto e
+deve cair a cada versão. Registre a contagem quando ela mudar.
+
 ## Restrição de licença — importante
 
 **Não use Ultralytics YOLO.** É AGPL-3.0: uso comercial obriga a abrir o
@@ -679,6 +770,118 @@ re-skin, achados ao conferir o laudo no navegador):
    exibido encolhido.
 3. A coluna "Exigido" com `white-space:nowrap` empurrava a tabela para fora
    da tela em telas estreitas (a classe `.lim` agora deixa o limite quebrar).
+
+## Detecção de elementos e captura guiada — ago/2026
+
+Trabalho de MVP feito depois da decisão de adiar a referência de escala: o que
+dá para melhorar sem depender de medida linear.
+
+**`app/vision.py` — o que mudou e por quê:**
+
+- **Cada foto vai rotulada com o seu papel** (fachada / solo / porta), como
+  texto *antes* da imagem. Sem isso o modelo procurava piso tátil na foto da
+  porta e maçaneta na foto do chão, e respondia "não tem" para as duas. Foi a
+  mudança de maior efeito: no teste com fotos sintéticas, a resposta saiu de
+  tudo `false` para piso tátil, SIA e maçaneta corretamente identificados.
+- **Sinais novos no esquema:** `corrimao_ambos_lados` (a norma exige os dois
+  lados — "tem corrimão" sozinho escondia rampa com um lado só),
+  `piso_tatil_estado` (existir não basta se o relevo está gasto) e
+  `qualidade_imagem`, que é a autoavaliação da foto e vira recado de
+  recaptura.
+- **`tem_piso_tatil_direcional` deixou de ser descartado.** Estava no esquema,
+  o modelo respondia, e `para_medicoes` jogava fora.
+- **Confiança baixa não alimenta critério.** O modelo dizendo "não vi SIA"
+  numa foto que ele mesmo classificou como ruim gerava não conformidade que
+  talvez não exista. Agora os sinais continuam aparecendo como indicação, mas
+  não viram critério, e o laudo diz isso em voz alta.
+- **Uma repetição em falha transitória** (5xx e erro de rede). Erro 4xx não
+  repete: chave errada não melhora na segunda tentativa, só faz o auditor
+  esperar em dobro.
+
+**`static/index.html` — captura guiada.** Regras que valem para as três fotos
+(luz igual em toda a cena, sem contraluz, chegar perto, não fotografar
+pessoas) mais um bloco "como tirar cada uma" explicando o que o sistema
+procura em cada foto. A regra da luz igual não é estética: sombra sobre uma
+superfície e não sobre a outra foi o que fez uma medição de teste de contraste
+saltar de 27 para 52 pontos e virar falso "conforme".
+
+## Contraste de LRV medido na foto (VIS01) — implementado ago/2026
+
+`app/contraste.py`. Primeiro critério do laudo cujo **número** vem da imagem.
+
+`app/lrv.py` sabia calcular LRV desde o início e não era chamado por ninguém;
+pior, **não existia campo de contraste no formulário** — o VIS01 era
+inalcançável na prática, sempre "não avaliado". Este módulo é o elo que
+faltava: o auditor toca dois pontos na foto do solo (piso tátil e piso
+adjacente) e o servidor devolve a diferença de LRV.
+
+- **Não quebra a regra nº4.** Não há modelo: é colorimetria determinística
+  (sRGB → luminância ITU-R BT.709), a origem que a "Doutrina da imagem" já
+  reconhece. Mesma foto e mesmos pontos ⇒ mesmo número.
+- **Quem escolhe o que medir é humano.** O sistema não adivinha onde está o
+  piso tátil — adivinhar seria inventar medição (regra nº3).
+- **Coordenadas normalizadas (0–1)**, não pixels: o navegador reduz a foto
+  antes de enviar, e pixel de tela não corresponde a pixel de arquivo.
+- **Precedência: valor digitado vence o da foto.** Se o auditor mediu com
+  instrumento, o instrumento manda, e aí o laudo **não** declara origem de
+  imagem.
+- **O laudo declara origem e ressalva** em bloco próprio ("Medidas calculadas
+  a partir da imagem"), como a Doutrina da imagem exige. Sem ele o número
+  apareceria na tabela indistinguível de leitura com instrumento.
+- **Travas de qualidade da amostra — é aqui que mora a regra nº5.** O jeito
+  fácil de este módulo produzir falso "conforme" é foto de calçada ao sol:
+  o branco do concreto satura, a diferença infla e o laudo atesta contraste
+  inexistente. Por isso `medir()` audita a própria amostra e devolve
+  `confiavel`; amostra reprovada **não alimenta o critério** — o VIS01 fica
+  "não avaliado" e o laudo diz por quê (senão o auditor acha que esqueceu de
+  tocar na tela). Três recusas: pixels queimados/esmagados acima de 20% da
+  janela, dispersão interna acima de metade do contraste que a norma exige
+  (a exigência é **consultada** em `nbr9050.py`, nunca reescrita — regra nº1),
+  e os dois toques caindo em janelas que se sobrepõem.
+- **A saturação olha o pixel inteiro, não canal isolado.** Amarelo de piso
+  tátil tem R=255 por natureza da cor; reprovar por canal mataria o caso mais
+  comum de campo. Só conta como perdido o pixel todo no alto (branco) ou todo
+  embaixo (preto).
+- **As mesmas travas rodam no celular**, em `static/index.html`, com os mesmos
+  critérios — para o auditor descobrir a foto ruim com o piso ainda na frente
+  dele, não ao abrir o laudo em casa. O servidor continua sendo quem decide.
+- **Incerteza declarada a partir do próprio dado:** a dispersão interna das
+  amostras é o piso da incerteza da leitura, e o laudo avisa quando o
+  resultado cai dentro dela em relação ao exigido ("resultado no limiar").
+  Não é margem calibrada.
+- **Limite honesto, medido em simulação (ago/2026):** foto registra
+  luminância, e luminância é refletância **vezes** iluminação. Uma bancada de
+  fotos sintéticas de piso tátil (calotas com brilho e sombra, textura de
+  concreto, gradiente de luz, ruído e JPEG) mostrou:
+  - erro residual de **~±5 pontos** contra a verdade do material, com o
+    limite da norma em 30 — perto do limite, a medida pode inverter o
+    veredito nos dois sentidos. Por isso existe o aviso "resultado no
+    limiar", e ele dispara justamente nesses casos;
+  - a janela de amostragem precisa ser **maior que o passo das calotas**;
+    em 0,04 a mesma faixa variava 10 pontos conforme onde se tocava. Daí
+    `JANELA_REL = 0.08`. Ele e o teto de dispersão são **acoplados** — a
+    0,10 a dispersão já encosta no teto e amostra boa começa a ser recusada;
+  - **sombra dura sobre apenas uma das amostras produzia falso "conforme"**
+    (piso real de 27,6 pontos medindo 52,8 e passando). Daí
+    `LRV_MINIMO_CONFIAVEL`.
+  Tudo isso foi ajustado contra foto **simulada**, não real. A margem contra
+  instrumento continua não medida, e a bancada de calibração segue sendo
+  pré-requisito para uso comercial.
+- **O que a trava de sombra não pega:** sombra suave, que desloca o número sem
+  deixar a amostra escura. Resolver de verdade exige **referência fotométrica
+  na cena** — um cartão cinza de refletância conhecida sob a mesma luz. É o
+  gêmeo fotométrico do marcador de escala da fotogrametria, e cai na mesma
+  decisão de produto: o auditor passa a levar um alvo impresso.
+- **Testes:** `tests/test_contraste.py` (29), metade deles sobre a recusa de
+  amostra ruim, não sobre a fórmula. Os valores esperados vêm da
+  fórmula, não de captura de tela: preto contra branco tem que dar exatamente
+  100 pontos.
+
+**Contagem de campos manuais (métrica da regra nº7):** o VIS01 saiu de
+"impossível de preencher" para "dois toques". Dos 22 parâmetros, a foto agora
+alimenta 3 (VIS01 por colorimetria, POR03 e VIS02 pelo VLM) e o sensor
+alimenta 3 (inclinações). Ver a análise de escala/homografia registrada na
+conversa de ago/2026 para o caminho até ~17.
 
 ## Anonimização de rosto e placa (RNF05 / LGPD) — implementada ago/2026
 

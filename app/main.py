@@ -19,7 +19,8 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import anonimizar, banco, config, exportar, rules, report, versao, vision
+from . import (anonimizar, banco, config, contraste, exportar, rules, report,
+               versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -140,13 +141,35 @@ async def auditar(
         for chave, valor in extra.items():
             medicoes.setdefault(chave, valor)
 
-    # 3. Motor de regras — determinístico, é ele que produz o laudo
+    # 3. Contraste de LRV medido na própria foto (VIS01). Colorimetria
+    # determinística, não modelo — ver `app/contraste.py`. `setdefault` porque
+    # valor digitado à mão vence o da foto: se o auditor mediu com
+    # instrumento, o instrumento manda.
+    # Só alimenta o critério se a própria amostra passou nas travas de
+    # qualidade. Amostra estourada de sol ou em cima de uma junta produz
+    # número plausível e errado; se ele passar do limite, o laudo atesta
+    # contraste inexistente — o falso "conforme" da regra nº5. Reprovada, o
+    # critério fica "não avaliado", e o laudo diz por quê.
+    medida_lrv = contraste.das_medicoes(medicoes, caminhos) if caminhos else None
+    if medida_lrv and medida_lrv["confiavel"]:
+        medicoes.setdefault("contraste_lrv_pontos", medida_lrv["valor"])
+
+    # 4. Motor de regras — determinístico, é ele que produz o laudo
     resultado = rules.auditar(medicoes)
     resultado["id"] = id_
     if flags_visao:
         resultado["deteccao_visual"] = flags_visao
+    # A Doutrina da imagem exige que medida vinda de foto declare origem e
+    # ressalva no laudo. Só entra na lista se realmente virou o valor usado.
+    # O bloco aparece mesmo quando a amostra foi reprovada: o auditor precisa
+    # saber que a foto não serviu, senão ele lê "não avaliado" e acha que
+    # esqueceu de tocar na tela.
+    if medida_lrv:
+        usada = (medida_lrv["confiavel"]
+                 and medicoes.get("contraste_lrv_pontos") == medida_lrv["valor"])
+        resultado["medidas_da_imagem"] = [{**medida_lrv, "usada": usada}]
 
-    # 4. Persiste e gera arquivos
+    # 5. Persiste e gera arquivos
     BD.salvar(id_, medicoes, resultado)
     html = report.gerar_html(resultado)
     (LAUDOS / f"{id_}.html").write_text(html, encoding="utf-8")

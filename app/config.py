@@ -76,5 +76,5 @@ def estado_visao() -> dict:
     """
     return {
         "configurada": chave_gemini() is not None,
-        "modelo": os.getenv("AXIS_VLM_MODELO", "gemini-2.5-flash-lite"),
+        "modelo": os.getenv("AXIS_VLM_MODELO", "gemini-3.5-flash-lite"),
     }

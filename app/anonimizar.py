@@ -34,7 +34,7 @@ import io
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 # Rosto de frente, rosto de perfil e placa de veículo. As três cascatas vêm
 # empacotadas com o OpenCV; nenhuma é baixada em tempo de execução.
@@ -183,13 +183,19 @@ def anonimizar(dados: bytes, origem: str = "") -> tuple[bytes, dict]:
     try:
         imagem = Image.open(io.BytesIO(dados))
         imagem.load()
+        # Antes do exif_transpose: ele devolve uma imagem nova, com `format`
+        # em None. Ler o formato depois dele salvaria todo PNG como JPEG.
+        formato = imagem.format
+        # Foto de celular em retrato guarda os pixels deitados mais uma tag
+        # EXIF mandando girar. O Haar procura rosto em pé: sem endireitar
+        # antes, a detecção falha no caso MAIS comum de campo. Endireitar
+        # resolve também a orientação da cópia salva, que sai sem EXIF.
+        imagem = ImageOps.exif_transpose(imagem)
     except Exception as e:  # noqa: BLE001
         relatorio["erro"] = f"{type(e).__name__}: {e}"
         _aviso(f"{rotulo} não é imagem legível ({relatorio['erro']}) — "
                "salva como veio")
         return dados, relatorio
-
-    formato = imagem.format  # perdido depois do copy/paste, guardar agora
 
     try:
         regioes = detectar_regioes(imagem)

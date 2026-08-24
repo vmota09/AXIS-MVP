@@ -319,3 +319,50 @@ def test_o_disco_recebe_a_foto_anonimizada(tmp_path, monkeypatch):
     assert len(salvas) == 1
     assert salvas[0].read_bytes() != original
     assert pixels(salvas[0].read_bytes()).size == (200, 200)
+
+
+# ---------------------------------------------------------------------------
+# 6. Foto de celular em retrato — o caso mais comum de campo
+# ---------------------------------------------------------------------------
+
+def foto_de_celular(imagem: Image.Image) -> bytes:
+    """Grava como um celular grava: pixels deitados + EXIF mandando girar.
+
+    Câmera de telefone salva sempre no sentido do sensor e descreve a rotação
+    numa tag, em vez de girar os pixels. Quem lê a imagem sem olhar a tag vê
+    a cena de lado.
+    """
+    deitada = imagem.rotate(90, expand=True)
+    exif = Image.Exif()
+    exif[274] = 6  # Orientation: girar 90° no sentido horário para exibir
+    buffer = io.BytesIO()
+    deitada.save(buffer, format="JPEG", exif=exif, quality=95)
+    return buffer.getvalue()
+
+
+@precisa_cascata
+def test_acha_rosto_em_foto_de_celular_em_retrato():
+    """Sem endireitar pela EXIF antes, o Haar não vê rosto nenhum aqui.
+
+    É o caso mais comum de campo — auditor de pé, telefone em retrato — então
+    falhar nele seria a anonimização não existir na prática.
+    """
+    saida, relatorio = anonimizar.anonimizar(
+        foto_de_celular(rosto_sintetico()), "retrato.jpg")
+
+    assert relatorio["aplicada"] is True, "rosto deitado passou sem borrar"
+    assert relatorio["regioes"] >= 1
+
+
+def test_a_copia_salva_nao_fica_de_lado(monkeypatch):
+    # Endireitar os pixels e não gravar a tag EXIF é o par certo: gravar só
+    # uma das duas coisas gira a foto duas vezes ou nenhuma.
+    monkeypatch.setattr(anonimizar, "detectar_regioes",
+                        lambda img: [(10, 10, 90, 90)])
+
+    original = foto_de_celular(Image.open(io.BytesIO(foto(300, 200, "JPEG"))))
+    saida, _ = anonimizar.anonimizar(original, "retrato.jpg")
+
+    salva = Image.open(io.BytesIO(saida))
+    assert salva.getexif().get(274) in (None, 1), "sobrou tag de rotação"
+    assert salva.size == (300, 200), "pixels não foram endireitados"

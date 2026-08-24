@@ -119,6 +119,178 @@ def cor_indice(indice: float) -> str:
     return CORES_NO_ESCURO["nao_conforme"]
 
 
+# O que cada flag do VLM significa em português de laudo, e o que a NORMA
+# espera dali. Presença NÃO é conformidade: um corrimão existir não diz nada
+# sobre diâmetro, altura ou prolongamento — por isso este bloco é indicação
+# para o profissional, e nunca entra no índice. Ver regras nº4 e nº5.
+VISAO_ROTULOS = {
+    "tem_rampa": "Rampa de acesso",
+    "tem_degrau_entrada": "Degrau ou soleira na entrada",
+    "tem_corrimao": "Corrimão",
+    "corrimao_ambos_lados": "Corrimão nos dois lados",
+    "tem_piso_tatil_alerta": "Piso tátil de alerta",
+    "tem_piso_tatil_direcional": "Piso tátil direcional",
+    "obstaculos_na_calcada": "Obstáculos na faixa de circulação",
+}
+# Para estes itens, o que preocupa é a AUSÊNCIA. Para obstáculo, é a presença.
+VISAO_ALERTA_SE = {
+    "tem_rampa": False,
+    "tem_degrau_entrada": True,
+    "tem_corrimao": False,
+    "corrimao_ambos_lados": False,
+    "tem_piso_tatil_alerta": False,
+    "tem_piso_tatil_direcional": False,
+    "obstaculos_na_calcada": True,
+}
+CONFIANCA_ROTULO = {"alta": "alta", "media": "média", "baixa": "baixa"}
+
+# Estado de conservação: elemento existir não basta se ele perdeu a função.
+ESTADO_ROTULO = {
+    "bom": "íntegro", "desgastado": "desgastado", "quebrado": "quebrado",
+    "ausente": "ausente", "indeterminado": "não foi possível julgar",
+}
+ESTADO_ALERTA = {"desgastado", "quebrado", "ausente"}
+
+# Autoavaliação da foto pelo próprio modelo. Vira recado ao auditor.
+QUALIDADE_ROTULO = {
+    "escura": "a foto ficou escura",
+    "estourada": "a foto ficou estourada de luz",
+    "desfocada": "a foto ficou desfocada",
+    "distante": "a foto foi tirada de longe demais",
+    "cortada": "a foto cortou parte da cena",
+}
+
+
+def bloco_visao(deteccao: dict | None) -> str:
+    """Bloco "Análise de imagem" do laudo. Vazio quando não houve detecção.
+
+    Existe porque estes sinais eram calculados, gravados no JSON e nunca
+    mostrados a ninguém. Aparecem separados do detalhamento por critério, e
+    com o texto dizendo que não valem como medição, para que ninguém leia
+    "corrimão: sim" como "corrimão conforme".
+    """
+    if not deteccao:
+        return ""
+
+    linhas = []
+    for chave, rotulo in VISAO_ROTULOS.items():
+        valor = deteccao.get(chave)
+        if valor is None:
+            situacao, classe = "não identificado", "v-neutro"
+        else:
+            situacao = "identificado" if valor else "não identificado"
+            classe = "v-alerta" if valor is VISAO_ALERTA_SE[chave] else "v-ok"
+        linhas.append(
+            f'<div class="v-item"><span class="{classe}"></span>'
+            f'<span class="v-rot">{rotulo}</span>'
+            f'<span class="v-val">{situacao}</span></div>')
+
+    estado = deteccao.get("piso_tatil_estado")
+    if estado and estado != "indeterminado":
+        classe = "v-alerta" if estado in ESTADO_ALERTA else "v-ok"
+        linhas.append(
+            f'<div class="v-item"><span class="{classe}"></span>'
+            f'<span class="v-rot">Conservação do piso tátil</span>'
+            f'<span class="v-val">{ESTADO_ROTULO[estado]}</span></div>')
+
+    avisos = []
+    problema = QUALIDADE_ROTULO.get(deteccao.get("qualidade_imagem"))
+    if problema:
+        avisos.append(f"<strong>Qualidade da imagem:</strong> {problema} — a "
+                      "leitura automática fica menos confiável e vale repetir "
+                      "a captura.")
+    if deteccao.get("usada_em_criterio") is False:
+        avisos.append("<strong>Nenhum critério do índice foi preenchido por "
+                      "esta leitura.</strong> A confiança declarada foi baixa, "
+                      "e sinal de confiança baixa não vira conformidade nem "
+                      "não conformidade — os itens ficaram como não avaliados.")
+
+    confianca = CONFIANCA_ROTULO.get(deteccao.get("confianca"), "não informada")
+    bloco_avisos = "".join(f'<div class="v-aviso">{a}</div>' for a in avisos)
+
+    return f"""
+<h2>Análise de imagem</h2>
+<div class="visao">
+  <div class="v-grade">{''.join(linhas)}</div>
+  {bloco_avisos}
+  <div class="v-nota"><strong>Indicação, não medição.</strong> Estes itens vêm
+  da leitura automática das fotos e dizem apenas se o elemento aparece na
+  imagem — não se ele atende à norma. Nenhum deles entra no índice de
+  conformidade, e todos devem ser confirmados em campo. Confiança declarada
+  pela leitura: {confianca}.</div>
+</div>"""
+
+
+def bloco_medidas_da_imagem(medidas: list | None) -> str:
+    """Medidas calculadas a partir dos pixels, com origem, incerteza e destino.
+
+    A "Doutrina da imagem" do CLAUDE.md é explícita: medida derivada de foto
+    sem declarar origem e incerteza no laudo é proibida. Este bloco cumpre
+    isso — e mostra também a medida REPROVADA, porque um critério que voltou
+    "não avaliado" sem explicação faz o auditor achar que esqueceu de medir.
+    """
+    if not medidas:
+        return ""
+
+    itens = []
+    for m in medidas:
+        usada = m.get("usada", True) and m.get("confiavel", True)
+        disp = m.get("dispersao") or {}
+        partes = " · ".join(
+            f"{nome.replace('_', ' ')}: {valor:g}"
+            + (f" (±{disp[nome]:g})" if nome in disp else "")
+            for nome, valor in (m.get("componentes") or {}).items())
+
+        if usada:
+            selo = '<span class="mi-selo mi-ok">usada no laudo</span>'
+            valor_html = f'<span class="mi-val">{m["valor"]:g} {m["unidade"]}</span>'
+        else:
+            selo = '<span class="mi-selo mi-nao">descartada</span>'
+            valor_html = ('<span class="mi-val mi-risco">'
+                          f'{m["valor"]:g} {m["unidade"]}</span>')
+
+        alertas = "".join(
+            f'<div class="mi-alerta">{a}</div>' for a in (m.get("alertas") or []))
+
+        if not usada:
+            destino = ('<div class="mi-alerta"><b>O critério VIS01 ficou como '
+                       '"não avaliado".</b> O valor acima aparece só para você '
+                       'saber o que a foto deu — ele não entrou no índice, '
+                       'porque medida de amostra ruim é pior que medida '
+                       'nenhuma.</div>')
+        elif m.get("no_limiar"):
+            destino = ('<div class="mi-alerta"><b>Resultado no limiar.</b> '
+                       'A diferença medida está dentro da própria dispersão '
+                       'das amostras em relação ao exigido pela norma — '
+                       'confirme em campo antes de tratar este item como '
+                       'resolvido.</div>')
+        else:
+            destino = ""
+
+        itens.append(f"""
+  <div class="mi-item">
+    <div class="mi-topo">
+      <span class="mi-cod">{m['parametro']}</span>
+      {valor_html}
+      {selo}
+    </div>
+    <div class="mi-comp">{partes}</div>
+    {alertas}{destino}
+    <div class="mi-org"><b>Origem:</b> {m['origem']}</div>
+    <div class="mi-org"><b>Ressalva:</b> {m['ressalva']}</div>
+  </div>""")
+
+    return f"""
+<h2>Medidas calculadas a partir da imagem</h2>
+<div class="medimg">{''.join(itens)}
+  <div class="v-nota">Estes valores não vêm de modelo de inteligência
+  artificial: são cálculo determinístico sobre os pixels da foto — mesma
+  imagem e mesmas amostras produzem sempre o mesmo número. O valor entre
+  parênteses é a variação interna de cada amostra, que é o piso da incerteza
+  desta leitura, não uma margem aferida contra instrumento calibrado.</div>
+</div>"""
+
+
 def gerar_html(auditoria: dict) -> str:
     """Converte o dicionário do motor de regras em HTML de laudo."""
     a = auditoria
@@ -187,6 +359,9 @@ def gerar_html(auditoria: dict) -> str:
 Este documento não tem responsabilidade técnica assumida — falta:
 {', '.join(pendentes)}. Enquanto isso, ele vale como levantamento de triagem
 para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
+
+    visao = bloco_visao(a.get("deteccao_visual"))
+    medimg = bloco_medidas_da_imagem(a.get("medidas_da_imagem"))
 
     simbolo = simbolo_embutido()
     marca = (f'<img class="simbolo" src="{simbolo}" alt="">' if simbolo else "")
@@ -296,6 +471,41 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
                 font-size:7.5pt; color:{CINZA}; max-width:60%; }}
   .rt-sem {{ background:#fffbeb; border-left:4px solid {AMBAR}; padding:10px 12px;
              font-size:8.5pt; color:#78350f; margin-top:22px; }}
+  /* Bloco da leitura automática: cinza-neutro de propósito. Verde aqui
+     seria lido como "aprovado", e ler foto não aprova nada. */
+  .visao {{ border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px; }}
+  .v-grade {{ display:flex; flex-wrap:wrap; gap:6px 20px; }}
+  .v-item {{ display:flex; align-items:center; gap:7px; font-size:9pt;
+             min-width:230px; }}
+  .v-item span:first-child {{ width:8px; height:8px; border-radius:50%;
+                              flex:none; }}
+  .v-alerta {{ background:{AMBAR}; }}
+  .v-ok {{ background:#cbd5e1; }}
+  .v-neutro {{ background:#e2e8f0; }}
+  .v-rot {{ flex:1; }}
+  .v-val {{ font-family:{MONO}; font-size:8pt; color:{CINZA}; }}
+  .v-aviso {{ font-size:8pt; color:#78350f; background:#fffbeb;
+              border-left:3px solid {AMBAR}; padding:6px 9px; margin-top:8px;
+              line-height:1.45; }}
+  .v-nota {{ margin-top:10px; padding-top:9px; border-top:1px solid #e2e8f0;
+             font-size:8pt; color:{CINZA}; line-height:1.45; }}
+  .medimg {{ border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px; }}
+  .mi-item {{ margin-bottom:10px; }}
+  .mi-topo {{ display:flex; align-items:baseline; gap:10px; }}
+  .mi-cod {{ font-family:{MONO}; font-size:8pt; color:{CINZA}; }}
+  .mi-val {{ font-family:{MONO}; font-size:12pt; font-weight:700;
+             color:{GRAFITE}; }}
+  .mi-comp {{ font-family:{MONO}; font-size:8pt; color:{CINZA}; margin:2px 0; }}
+  .mi-org {{ font-size:8pt; color:{CINZA}; line-height:1.45; }}
+  .mi-selo {{ font-size:7pt; font-weight:700; text-transform:uppercase;
+              letter-spacing:.4px; padding:2px 7px; border-radius:9px;
+              margin-left:auto; }}
+  .mi-ok {{ background:#dcfce7; color:#15803d; }}
+  .mi-nao {{ background:#fee2e2; color:#b91c1c; }}
+  .mi-risco {{ text-decoration:line-through; color:{CINZA_CLARO}; }}
+  .mi-alerta {{ font-size:8pt; color:#78350f; background:#fffbeb;
+                border-left:3px solid {AMBAR}; padding:6px 9px; margin:5px 0;
+                line-height:1.45; }}
   footer {{ margin-top:24px; border-top:1px solid #cbd5e1; padding-top:8px;
             font-size:7.5pt; color:{CINZA_CLARO}; }}
   .dominio {{ font-family:{MONO}; color:{CINZA}; }}
@@ -328,6 +538,9 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 
 <h2>Plano de ação priorizado</h2>
 {acoes}
+
+{visao}
+{medimg}
 
 <h2>Detalhamento por critério</h2>
 <table>
