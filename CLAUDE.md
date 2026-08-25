@@ -771,6 +771,35 @@ re-skin, achados ao conferir o laudo no navegador):
 3. A coluna "Exigido" com `white-space:nowrap` empurrava a tabela para fora
    da tela em telas estreitas (a classe `.lim` agora deixa o limite quebrar).
 
+## Fotos dentro do laudo — implementado ago/2026
+
+`app/evidencia.py`. Item do curto prazo que **dependia da anonimização** e só
+agora ficou seguro: as fotos vêm de `dados/uploads/`, que já é a versão com
+rosto e placa borrados, e o original nunca tocou o disco.
+
+Por que importa: o laudo é revisado e assinado por profissional habilitado.
+Sem foto, ele assina uma tabela de números sem poder conferir o que foi
+auditado, e a ressalva de "confirmar em campo" fica sem objeto.
+
+- **Embutidas como `data:` URI**, pelo mesmo motivo do símbolo: o HTML volta
+  na resposta da API e abre no celular sem servidor e sem rede.
+- **Reduzidas a 700 px de largura, qualidade 72.** Três fotos de 1280 px em
+  base64 passam de 1 MB, e esse HTML trafega inteiro a cada auditoria. Assim
+  o laudo fica em ~95 KB com as três. Há teste travando o orçamento.
+- **As amostras do LRV são desenhadas na foto do piso** — círculo ciano no
+  piso tátil, âmbar no adjacente. É o que torna o número auditável: a
+  Doutrina da imagem pede que dois auditores com a mesma foto cheguem ao
+  mesmo valor, e sem ver os pontos ninguém refaz a conta. Marca gravada no
+  pixel, não em CSS, porque o laudo vira PDF e é impresso.
+- **A legenda declara a anonimização** e diz que ela não é infalível — quem
+  recebe precisa saber que a imagem foi tratada.
+- **Foto ilegível é pulada, nunca derruba o laudo.** O auditor já fez o
+  trabalho; perder o documento por causa da ilustração seria trocar o produto
+  pelo enfeite.
+- `exif_transpose` aqui também — foi a **terceira** vez que a foto deitada de
+  celular apareceu neste projeto (anonimização, contraste e agora evidência).
+  Ao abrir imagem de celular em qualquer lugar novo, endireite antes.
+
 ## Detecção de elementos e captura guiada — ago/2026
 
 Trabalho de MVP feito depois da decisão de adiar a referência de escala: o que

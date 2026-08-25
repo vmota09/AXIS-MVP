@@ -19,8 +19,8 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import (anonimizar, banco, config, contraste, exportar, rules, report,
-               versao, vision)
+from . import (anonimizar, banco, config, contraste, evidencia, exportar,
+               rules, report, versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -169,7 +169,15 @@ async def auditar(
                  and medicoes.get("contraste_lrv_pontos") == medida_lrv["valor"])
         resultado["medidas_da_imagem"] = [{**medida_lrv, "usada": usada}]
 
-    # 5. Persiste e gera arquivos
+    # 5. Evidencia fotografica no laudo. Vem de UPLOADS, que ja e a versao
+    # anonimizada — este item esperava a anonimização justamente para não
+    # distribuir rosto de pedestre dentro de um documento que circula.
+    if caminhos:
+        fotos_laudo = evidencia.preparar(caminhos, medicoes.get("lrv_amostras"))
+        if fotos_laudo:
+            resultado["fotos"] = fotos_laudo
+
+    # 6. Persiste e gera arquivos
     BD.salvar(id_, medicoes, resultado)
     html = report.gerar_html(resultado)
     (LAUDOS / f"{id_}.html").write_text(html, encoding="utf-8")

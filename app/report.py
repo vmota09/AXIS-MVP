@@ -291,6 +291,36 @@ def bloco_medidas_da_imagem(medidas: list | None) -> str:
 </div>"""
 
 
+def bloco_fotos(fotos: list | None) -> str:
+    """Registro fotográfico do laudo, com as fotos já anonimizadas.
+
+    A legenda declara que rosto e placa foram borrados. Não é firula: quem
+    recebe o laudo precisa saber que a imagem foi tratada, e o tratamento é
+    parte do que o documento afirma ter feito.
+    """
+    if not fotos:
+        return ""
+
+    itens = []
+    for f in fotos:
+        marcas = ('<div class="fo-marcas">Os círculos marcam onde as amostras '
+                  'de contraste foram tiradas.</div>' if f.get("tem_marcas") else "")
+        itens.append(
+            '<figure class="fo">'
+            f'<img src="{f["uri"]}" alt="{f["rotulo"]}">'
+            f'<figcaption>{f["rotulo"]}{marcas}</figcaption>'
+            '</figure>')
+
+    return (
+        "\n<h2>Registro fotográfico</h2>\n"
+        f'<div class="registro">{"".join(itens)}</div>\n'
+        '<div class="v-nota">Rostos e placas de veículo foram borrados '
+        "automaticamente antes de as imagens serem gravadas, e o original não "
+        "foi armazenado. A detecção não é infalível: se alguma pessoa "
+        "continuar identificável, trate a imagem antes de encaminhar este "
+        "documento a terceiros.</div>\n")
+
+
 def gerar_html(auditoria: dict) -> str:
     """Converte o dicionário do motor de regras em HTML de laudo."""
     a = auditoria
@@ -362,6 +392,7 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 
     visao = bloco_visao(a.get("deteccao_visual"))
     medimg = bloco_medidas_da_imagem(a.get("medidas_da_imagem"))
+    registro = bloco_fotos(a.get("fotos"))
 
     simbolo = simbolo_embutido()
     marca = (f'<img class="simbolo" src="{simbolo}" alt="">' if simbolo else "")
@@ -506,6 +537,19 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
   .mi-alerta {{ font-size:8pt; color:#78350f; background:#fffbeb;
                 border-left:3px solid {AMBAR}; padding:6px 9px; margin:5px 0;
                 line-height:1.45; }}
+  /* Registro fotográfico. `break-inside: avoid` porque no PDF uma foto
+     cortada entre duas páginas deixa de servir como evidência. */
+  .registro {{ display:flex; flex-wrap:wrap; gap:12px; }}
+  /* `max-width` em metade da linha: sem ele, a terceira foto fica sozinha
+     numa linha e o flex-grow a estica para a largura inteira do laudo. */
+  .fo {{ margin:0; flex:1 1 240px; max-width:calc(50% - 6px);
+         break-inside:avoid; page-break-inside:avoid; }}
+  .fo img {{ width:100%; height:auto; border-radius:6px;
+             border:1px solid #cbd5e1; display:block; }}
+  .fo figcaption {{ font-size:8pt; color:{CINZA}; margin-top:4px;
+                    font-weight:600; }}
+  .fo-marcas {{ font-weight:400; color:{CINZA_CLARO}; font-size:7.5pt;
+                margin-top:2px; }}
   footer {{ margin-top:24px; border-top:1px solid #cbd5e1; padding-top:8px;
             font-size:7.5pt; color:{CINZA_CLARO}; }}
   .dominio {{ font-family:{MONO}; color:{CINZA}; }}
@@ -547,7 +591,7 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
   <thead><tr><th>Cód.</th><th>Critério</th><th>Medido</th><th>Exigido</th><th>Status</th></tr></thead>
   <tbody>{''.join(linhas)}</tbody>
 </table>
-
+{registro}
 {bloco_rt}
 
 {aviso}
