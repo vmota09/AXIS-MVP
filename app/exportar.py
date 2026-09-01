@@ -17,10 +17,12 @@ Separador `;`, vírgula decimal e UTF-8 com BOM. Sem isso o Excel em português
 abre "Zé" como "ZÃ©" e trata "8,33" como texto — e a planilha de calibração,
 que é o entregável do mês, chega inutilizável.
 
-FOTOS NÃO ENTRAM
-----------------
-Podem conter rostos e placas (LGPD, RNF05). Enquanto não houver anonimização,
-o pacote leva só medições e laudos.
+FOTOS NÃO ENTRAM NO PACOTE
+--------------------------
+A anonimização já existe (`app/anonimizar.py`) e as fotos aparecem dentro dos
+laudos deste zip. O que não entra é a pasta de originais: ela pesaria dezenas
+de MB e espalharia mais cópias de imagem de via pública do que o necessário.
+Quem precisa da foto tem a versão embutida no laudo.
 """
 
 import csv

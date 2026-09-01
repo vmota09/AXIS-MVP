@@ -771,6 +771,36 @@ re-skin, achados ao conferir o laudo no navegador):
 3. A coluna "Exigido" com `white-space:nowrap` empurrava a tabela para fora
    da tela em telas estreitas (a classe `.lim` agora deixa o limite quebrar).
 
+## Módulo de calibração — fechado ago/2026
+
+`ferramentas/aferir_calibracao.py`. Fora de `app/`: nada aqui roda em produção.
+
+Metade do módulo já existia — `app/exportar.py` gera `calibracao.csv` com uma
+linha por medida numérica e quatro colunas vazias para o auditor preencher em
+campo. **Faltava o caminho de volta:** a planilha voltava preenchida e não
+havia nada que fizesse a conta. A pergunta de banca "qual a margem do AXIS
+contra instrumento profissional" ficava sem resposta, e ela é pré-requisito
+para uso comercial — agora em dobro, porque o LRV e o inclinômetro têm margem
+não medida.
+
+- **O número que importa não é o erro médio, é a inversão de veredito.** Erro
+  médio bonito esconde o caso que mata o produto. O relatório separa inversão
+  **perigosa** (AXIS conforme, instrumento reprova — o falso "conforme" da
+  regra nº5, medido em vez de temido) de **cautelosa** (AXIS reprova,
+  instrumento aprova — custa revisita, não risco).
+- **O veredito consulta `nbr9050.py`**, nunca a coluna "limite" do CSV, que é
+  texto livre. Regra nº1.
+- **Linha sem `valor_referencia` sai da conta** — regra nº3 aplicada à própria
+  medição: contar linha não medida como acerto daria acurácia bonita e falsa.
+- **Lê `;` e `,`.** O export grava com `;` e BOM para o Excel em português não
+  tratar "8,33" como texto; a planilha volta de campo depois de passar por
+  Excel, Sheets ou LibreOffice. Ler só um separador faria a ferramenta falhar
+  no arquivo que o próprio sistema produziu — foi o primeiro bug encontrado.
+- Também separa **viés** (erro médio longe de zero: sistemático, corrigível)
+  de **ruído** (erro médio zero com desvio alto: não é).
+
+Ciclo verificado de ponta a ponta contra o zip real de `/api/exportar/tudo`.
+
 ## Fila offline e interface no celular — ago/2026
 
 **Fila offline (`static/index.html`).** Sobrava o maior jeito de perder
