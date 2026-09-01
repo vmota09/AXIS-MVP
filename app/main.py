@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import (anonimizar, banco, config, contraste, evidencia, exportar,
-               rules, report, versao, vision)
+               rascunho, rules, report, versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -109,67 +109,137 @@ def versao_em_execucao():
     return dados
 
 
-@app.post("/api/auditar")
-async def auditar(
-    payload: str = Form(...),
-    fotos: list[UploadFile] = File(default=[]),
-):
-    """Recebe medições (JSON) + fotos. Devolve o laudo completo.
+async def _processar_fotos(id_: str, fotos: list) -> tuple[list, dict]:
+    """Anonimiza, salva e analisa as fotos. Devolve (caminhos, achados).
 
-    O campo `payload` é o JSON de medições que o app monta:
-    inclinação lida pelo sensor, medidas digitadas e metadados.
+    Isolado porque agora dois endpoints precisam disso: `/api/analisar`, que
+    só olha as fotos, e `/api/auditar`, quando o auditor manda as fotos junto
+    sem ter passado pela análise.
     """
-    medicoes = json.loads(payload)
-    id_ = uuid.uuid4().hex[:12]
-
-    # 1. Anonimiza e salva fotos. A ordem importa (RNF05/LGPD): o original
-    # nunca toca o disco. Como a camada de visão lê desses caminhos, é também
-    # a versão borrada que sobe para o Gemini. Ver `app/anonimizar.py`.
     caminhos = []
     for i, foto in enumerate(fotos[:3]):
         destino = UPLOADS / f"{id_}_{i}{Path(foto.filename or '.jpg').suffix}"
+        # A ordem importa (RNF05/LGPD): o original nunca toca o disco. Como a
+        # camada de visão lê desses caminhos, é a versão borrada que sobe para
+        # o Gemini. Ver `app/anonimizar.py`.
         seguro, _ = anonimizar.anonimizar(await foto.read(), destino.name)
         destino.write_bytes(seguro)
         caminhos.append(destino)
 
-    # 2. Camada de visão (opcional — o sistema funciona sem ela)
-    flags_visao = None
+    achados = {"deteccao": None, "medicoes": {}, "flags": None}
     if caminhos:
         deteccao = vision.detectar(caminhos)
         extra = vision.para_medicoes(deteccao)
-        flags_visao = extra.pop("_flags_visao", None)
-        for chave, valor in extra.items():
+        achados["flags"] = extra.pop("_flags_visao", None)
+        achados["medicoes"] = extra
+        achados["deteccao"] = deteccao
+    return caminhos, achados
+
+
+@app.post("/api/analisar")
+async def analisar(fotos: list[UploadFile] = File(default=[]),
+                   lrv_amostras: str = Form(default="")):
+    """Etapa 1: só as fotos. Devolve o que a imagem respondeu.
+
+    Existe para o app poder perguntar ao auditor SÓ o que a foto não respondeu
+    (regra nº7). Não cria auditoria, não grava no banco e não vira laudo — é
+    material bruto até alguém pedir o documento.
+    """
+    if not fotos:
+        return JSONResponse({"erro": "envie ao menos uma foto"}, status_code=400)
+
+    id_ = uuid.uuid4().hex[:12]
+    caminhos, achados = await _processar_fotos(id_, fotos)
+
+    amostras = None
+    if lrv_amostras:
+        try:
+            amostras = json.loads(lrv_amostras)
+        except ValueError:
+            amostras = None
+
+    medida_lrv = None
+    if amostras:
+        medida_lrv = contraste.das_medicoes({"lrv_amostras": amostras}, caminhos)
+        if medida_lrv and medida_lrv["confiavel"]:
+            achados["medicoes"]["contraste_lrv_pontos"] = medida_lrv["valor"]
+
+    rascunho.salvar(UPLOADS, id_, {
+        "caminhos": [str(c) for c in caminhos],
+        "medicoes": achados["medicoes"],
+        "flags": achados["flags"],
+        "deteccao": achados["deteccao"],
+        "lrv_amostras": amostras,
+        "medida_lrv": medida_lrv,
+    })
+
+    return JSONResponse({
+        "rascunho": id_,
+        **rascunho.resumir(achados["medicoes"], achados["flags"], medida_lrv),
+    })
+
+
+@app.post("/api/auditar")
+async def auditar(
+    payload: str = Form(...),
+    fotos: list[UploadFile] = File(default=[]),
+    rascunho_id: str = Form(default="", alias="rascunho"),
+):
+    """Recebe medições (JSON) e devolve o laudo completo.
+
+    Dois caminhos de entrada:
+
+    - com `rascunho`: o app já chamou `/api/analisar`, as fotos estão salvas e
+      a visão já rodou. Nada é reprocessado — em especial, o Gemini não é
+      chamado de novo, que é o que torna o fluxo de duas etapas barato.
+    - sem `rascunho`: as fotos vêm aqui mesmo. É o caminho antigo, mantido
+      porque o app pode gerar laudo sem passar pela análise (sem rede, com
+      pressa, ou integrações que só conhecem este endpoint).
+    """
+    medicoes = json.loads(payload)
+    id_ = uuid.uuid4().hex[:12]
+
+    guardado = rascunho.carregar(UPLOADS, rascunho_id) if rascunho_id else None
+
+    if guardado:
+        caminhos = [Path(c) for c in guardado.get("caminhos", [])]
+        flags_visao = guardado.get("flags")
+        medida_lrv = guardado.get("medida_lrv")
+        # setdefault: o que o auditor corrigiu na tela vence o que a foto
+        # respondeu. A imagem propõe, a pessoa decide.
+        for chave, valor in (guardado.get("medicoes") or {}).items():
+            medicoes.setdefault(chave, valor)
+        medicoes.setdefault("lrv_amostras", guardado.get("lrv_amostras"))
+    else:
+        caminhos, achados = await _processar_fotos(id_, fotos)
+        flags_visao = achados["flags"]
+        for chave, valor in achados["medicoes"].items():
             medicoes.setdefault(chave, valor)
 
-    # 3. Contraste de LRV medido na própria foto (VIS01). Colorimetria
-    # determinística, não modelo — ver `app/contraste.py`. `setdefault` porque
-    # valor digitado à mão vence o da foto: se o auditor mediu com
-    # instrumento, o instrumento manda.
-    # Só alimenta o critério se a própria amostra passou nas travas de
-    # qualidade. Amostra estourada de sol ou em cima de uma junta produz
-    # número plausível e errado; se ele passar do limite, o laudo atesta
-    # contraste inexistente — o falso "conforme" da regra nº5. Reprovada, o
-    # critério fica "não avaliado", e o laudo diz por quê.
-    medida_lrv = contraste.das_medicoes(medicoes, caminhos) if caminhos else None
-    if medida_lrv and medida_lrv["confiavel"]:
-        medicoes.setdefault("contraste_lrv_pontos", medida_lrv["valor"])
+        # Contraste de LRV medido na própria foto (VIS01). Colorimetria
+        # determinística, não modelo — ver `app/contraste.py`. Só alimenta o
+        # critério se a amostra passou nas travas de qualidade: amostra
+        # estourada de sol produz número plausível e errado, e se ele passar
+        # do limite o laudo atesta contraste inexistente (regra nº5).
+        medida_lrv = contraste.das_medicoes(medicoes, caminhos) if caminhos else None
+        if medida_lrv and medida_lrv["confiavel"]:
+            medicoes.setdefault("contraste_lrv_pontos", medida_lrv["valor"])
 
-    # 4. Motor de regras — determinístico, é ele que produz o laudo
+    # Motor de regras — determinístico, é ele que produz o laudo
     resultado = rules.auditar(medicoes)
     resultado["id"] = id_
     if flags_visao:
         resultado["deteccao_visual"] = flags_visao
     # A Doutrina da imagem exige que medida vinda de foto declare origem e
-    # ressalva no laudo. Só entra na lista se realmente virou o valor usado.
-    # O bloco aparece mesmo quando a amostra foi reprovada: o auditor precisa
-    # saber que a foto não serviu, senão ele lê "não avaliado" e acha que
-    # esqueceu de tocar na tela.
+    # ressalva no laudo. O bloco aparece mesmo quando a amostra foi reprovada:
+    # o auditor precisa saber que a foto não serviu, senão lê "não avaliado" e
+    # acha que esqueceu de tocar na tela.
     if medida_lrv:
         usada = (medida_lrv["confiavel"]
                  and medicoes.get("contraste_lrv_pontos") == medida_lrv["valor"])
         resultado["medidas_da_imagem"] = [{**medida_lrv, "usada": usada}]
 
-    # 5. Evidencia fotografica no laudo. Vem de UPLOADS, que ja e a versao
+    # Evidência fotográfica no laudo. Vem de UPLOADS, que já é a versão
     # anonimizada — este item esperava a anonimização justamente para não
     # distribuir rosto de pedestre dentro de um documento que circula.
     if caminhos:
@@ -177,7 +247,7 @@ async def auditar(
         if fotos_laudo:
             resultado["fotos"] = fotos_laudo
 
-    # 6. Persiste e gera arquivos
+    # Persiste e gera arquivos
     BD.salvar(id_, medicoes, resultado)
     html = report.gerar_html(resultado)
     (LAUDOS / f"{id_}.html").write_text(html, encoding="utf-8")

@@ -62,6 +62,18 @@
 
   /* Fotos */
   .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .achados { margin-top:12px; border:1px solid #e2e8f0; border-radius:9px;
+             padding:12px; font-size:13px; }
+  .ach-tit { font-weight:700; margin-bottom:6px; }
+  .ach-item { display:flex; gap:8px; align-items:baseline; padding:3px 0;
+              border-bottom:1px solid #f1f5f9; }
+  .ach-item b { flex:1; font-weight:500; }
+  .ach-val { font-family:ui-monospace, Menlo, monospace; font-weight:700; }
+  .ach-fonte { font-size:11px; color:#64748b; }
+  .ach-aviso { background:#fffbeb; border-left:3px solid #d97706; padding:8px 10px;
+               margin-top:8px; color:#78350f; font-size:12px; line-height:1.45; }
+  .ach-ok { background:#f0fdf4; border-left:3px solid #15803d; padding:8px 10px;
+            margin-top:8px; color:#14532d; font-size:12px; }
   .regras-foto { background:#f8fafc; border-left:3px solid var(--grafite);
                  padding:10px 12px; margin:10px 0 12px; font-size:13px; }
   .regras-foto b { display:block; margin-bottom:5px; }
@@ -103,6 +115,7 @@
   .msg { padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
   .msg.erro { background:#fef2f2; color:var(--erro); }
   .msg.info { background:#eff6ff; color:#1e40af; }
+  .msg.ok { background:#f0fdf4; color:#14532d; }
   .msg.alerta { background:#fffbeb; color:#78350f; border-left:4px solid #d97706; }
   .oculto { display:none; }
 
@@ -148,124 +161,10 @@
 
 <!-- ================= TELA: AUDITORIA ================= -->
 <section id="telaAuditoria">
-
   <div class="card">
-    <h2>1. Identificação</h2>
-    <label for="local">Local auditado</label>
-    <input id="local" placeholder="Ex.: Hotel Bella Vista — Av. Atlântica, 1200">
-    <label for="auditor">Responsável pela coleta</label>
-    <input id="auditor" placeholder="Seu nome">
-
-    <!-- Quem coleta e quem responde tecnicamente são papéis diferentes. Sem
-         os três dados abaixo o laudo sai marcado como sem responsabilidade
-         técnica assumida — ver app/responsavel.py. -->
-    <p class="dica" style="margin-top:14px">
-      <b>Responsabilidade técnica (opcional).</b> Preencha só se um
-      profissional habilitado assume o laudo. Os três campos são necessários:
-      sem qualquer um deles, o documento sai como levantamento interno.
-    </p>
-    <label for="respNome">Responsável técnico</label>
-    <input id="respNome" placeholder="Nome do arquiteto ou engenheiro">
-    <label for="respConselho">Conselho</label>
-    <select id="respConselho">
-      <option value="">— não informado —</option>
-      <option value="CAU">CAU — arquiteto e urbanista (RRT)</option>
-      <option value="CREA">CREA — engenharia (ART)</option>
-    </select>
-    <label for="respRegistro">Número de registro no conselho</label>
-    <input id="respRegistro" placeholder="Ex.: A123456-7">
-    <label for="respArtRrt">Número da ART / RRT</label>
-    <input id="respArtRrt" placeholder="Número do documento de responsabilidade">
-  </div>
-
-  <!-- ================= INCLINÔMETRO ================= -->
-  <div class="card">
-    <h2>2. Inclinação da rampa</h2>
-    <p class="dica">
-      Apoie a lateral do celular sobre a superfície da rampa, no sentido da
-      subida, e toque em <b>Congelar leitura</b>. O sensor do aparelho mede o
-      ângulo com precisão típica de 0,1° a 0,5° — suficiente para o limite de
-      8,33% da norma, que equivale a 4,76°.
-    </p>
-
-    <div class="nivel" id="nivel">
-      <div class="congelado-rotulo oculto" id="rotuloCongelado">● LEITURA CONGELADA</div>
-      <div><span class="valor" id="pct">—</span><span class="un">%</span></div>
-      <div class="graus" id="graus">aguardando sensor</div>
-      <div class="bolha"><i id="bolha" style="left:50%"></i></div>
-      <div class="veredito" id="veredito"></div>
-    </div>
-
-    <div id="avisoSensor" class="msg info oculto" style="margin-top:10px"></div>
-
-    <div class="grid2" style="margin-top:12px">
-      <button id="btnSensor" class="sec" type="button">Ativar sensor</button>
-      <button id="btnCongelar" type="button" disabled>Congelar leitura</button>
-    </div>
-
-    <label for="rampaInc">Inclinação registrada (%)</label>
-    <input id="rampaInc" type="number" step="0.01" inputmode="decimal"
-           placeholder="preenchido pelo sensor, ou digite">
-
-    <div class="grid2">
-      <div>
-        <label for="rampaLarg">Largura da rampa (m)</label>
-        <input id="rampaLarg" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
-      </div>
-      <div>
-        <label for="rampaDesn">Desnível vencido (m)</label>
-        <input id="rampaDesn" type="number" step="0.01" inputmode="decimal" placeholder="0,45">
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= MEDIDAS ================= -->
-  <div class="card">
-    <h2>3. Medidas com trena</h2>
-    <p class="dica">Deixe em branco o que não medir. O sistema marca como
-      "não avaliado" — nunca inventa um valor.</p>
-
-    <div class="grid2">
-      <div>
-        <label for="soleira">Soleira da entrada (mm)</label>
-        <input id="soleira" type="number" step="1" inputmode="numeric" placeholder="15">
-      </div>
-      <div>
-        <label for="portaVao">Vão livre da porta (m)</label>
-        <input id="portaVao" type="number" step="0.01" inputmode="decimal" placeholder="0,80">
-      </div>
-      <div>
-        <label for="calcada">Faixa livre da calçada (m)</label>
-        <input id="calcada" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
-      </div>
-      <div>
-        <label for="macanetaAlt">Altura da maçaneta (m)</label>
-        <input id="macanetaAlt" type="number" step="0.01" inputmode="decimal" placeholder="1,05">
-      </div>
-    </div>
-
-    <label for="macaneta">Tipo de maçaneta</label>
-    <select id="macaneta">
-      <option value="">— não avaliado —</option>
-      <option value="alavanca">Alavanca</option>
-      <option value="bola">Bola / pomo</option>
-      <option value="barra">Barra antipânico</option>
-      <option value="automatica">Porta automática</option>
-    </select>
-
-    <label for="sia">Símbolo Internacional de Acesso (SIA)</label>
-    <select id="sia">
-      <option value="">— não avaliado —</option>
-      <option value="true">Presente</option>
-      <option value="false">Ausente</option>
-    </select>
-  </div>
-
-  <!-- ================= FOTOS ================= -->
-  <div class="card">
-    <h2>4. Registro fotográfico</h2>
-    <p class="dica">Três ângulos, cada um com um papel. A análise identifica
-      quais elementos existem; as medidas continuam vindo do sensor e da trena.</p>
+    <h2>1. Fotos do local</h2>
+    <p class="dica">Comece por aqui. O sistema analisa as fotos primeiro e só
+      pergunta o que elas não conseguirem responder.</p>
 
     <!-- Regras que valem para as três. A primeira não é estética: sombra
          sobre uma superfície e não sobre a outra falseia o contraste de LRV,
@@ -333,10 +232,132 @@
       <button type="button" id="lrvLimpar" class="sec lrv-limpar">Refazer amostras</button>
     </div>
 
+    <button type="button" id="btnAnalisar" class="sec" disabled>Analisar fotos</button>
+
+    <!-- O que a imagem respondeu. Preenchido por /api/analisar, antes de o
+         auditor digitar qualquer coisa — é a regra nº7 na tela: cada campo que
+         a foto resolve é um campo que deixa de ser perguntado. -->
+    <div id="achados" class="achados oculto"></div>
+
     <input id="f0" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
   </div>
+
+
+  <div class="card">
+    <h2>2. Identificação</h2>
+    <label for="local">Local auditado</label>
+    <input id="local" placeholder="Ex.: Hotel Bella Vista — Av. Atlântica, 1200">
+    <label for="auditor">Responsável pela coleta</label>
+    <input id="auditor" placeholder="Seu nome">
+
+    <!-- Quem coleta e quem responde tecnicamente são papéis diferentes. Sem
+         os três dados abaixo o laudo sai marcado como sem responsabilidade
+         técnica assumida — ver app/responsavel.py. -->
+    <p class="dica" style="margin-top:14px">
+      <b>Responsabilidade técnica (opcional).</b> Preencha só se um
+      profissional habilitado assume o laudo. Os três campos são necessários:
+      sem qualquer um deles, o documento sai como levantamento interno.
+    </p>
+    <label for="respNome">Responsável técnico</label>
+    <input id="respNome" placeholder="Nome do arquiteto ou engenheiro">
+    <label for="respConselho">Conselho</label>
+    <select id="respConselho">
+      <option value="">— não informado —</option>
+      <option value="CAU">CAU — arquiteto e urbanista (RRT)</option>
+      <option value="CREA">CREA — engenharia (ART)</option>
+    </select>
+    <label for="respRegistro">Número de registro no conselho</label>
+    <input id="respRegistro" placeholder="Ex.: A123456-7">
+    <label for="respArtRrt">Número da ART / RRT</label>
+    <input id="respArtRrt" placeholder="Número do documento de responsabilidade">
+  </div>
+
+  <!-- ================= INCLINÔMETRO ================= -->
+  <div class="card">
+    <h2>3. Inclinação da rampa</h2>
+    <p class="dica">
+      Apoie a lateral do celular sobre a superfície da rampa, no sentido da
+      subida, e toque em <b>Congelar leitura</b>. O sensor do aparelho mede o
+      ângulo com precisão típica de 0,1° a 0,5° — suficiente para o limite de
+      8,33% da norma, que equivale a 4,76°.
+    </p>
+
+    <div class="nivel" id="nivel">
+      <div class="congelado-rotulo oculto" id="rotuloCongelado">● LEITURA CONGELADA</div>
+      <div><span class="valor" id="pct">—</span><span class="un">%</span></div>
+      <div class="graus" id="graus">aguardando sensor</div>
+      <div class="bolha"><i id="bolha" style="left:50%"></i></div>
+      <div class="veredito" id="veredito"></div>
+    </div>
+
+    <div id="avisoSensor" class="msg info oculto" style="margin-top:10px"></div>
+
+    <div class="grid2" style="margin-top:12px">
+      <button id="btnSensor" class="sec" type="button">Ativar sensor</button>
+      <button id="btnCongelar" type="button" disabled>Congelar leitura</button>
+    </div>
+
+    <label for="rampaInc">Inclinação registrada (%)</label>
+    <input id="rampaInc" type="number" step="0.01" inputmode="decimal"
+           placeholder="preenchido pelo sensor, ou digite">
+
+    <div class="grid2">
+      <div>
+        <label for="rampaLarg">Largura da rampa (m)</label>
+        <input id="rampaLarg" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
+      </div>
+      <div>
+        <label for="rampaDesn">Desnível vencido (m)</label>
+        <input id="rampaDesn" type="number" step="0.01" inputmode="decimal" placeholder="0,45">
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MEDIDAS ================= -->
+  <div class="card">
+    <h2>4. O que a foto não respondeu</h2>
+    <p class="dica">Só o que a foto não alcança. Deixe em branco o que não
+      medir: o sistema marca como "não avaliado" e nunca inventa um valor.</p>
+
+    <div class="grid2">
+      <div>
+        <label for="soleira">Soleira da entrada (mm)</label>
+        <input id="soleira" type="number" step="1" inputmode="numeric" placeholder="15">
+      </div>
+      <div>
+        <label for="portaVao">Vão livre da porta (m)</label>
+        <input id="portaVao" type="number" step="0.01" inputmode="decimal" placeholder="0,80">
+      </div>
+      <div>
+        <label for="calcada">Faixa livre da calçada (m)</label>
+        <input id="calcada" type="number" step="0.01" inputmode="decimal" placeholder="1,20">
+      </div>
+      <div>
+        <label for="macanetaAlt">Altura da maçaneta (m)</label>
+        <input id="macanetaAlt" type="number" step="0.01" inputmode="decimal" placeholder="1,05">
+      </div>
+    </div>
+
+    <label for="macaneta">Tipo de maçaneta</label>
+    <select id="macaneta">
+      <option value="">— não avaliado —</option>
+      <option value="alavanca">Alavanca</option>
+      <option value="bola">Bola / pomo</option>
+      <option value="barra">Barra antipânico</option>
+      <option value="automatica">Porta automática</option>
+    </select>
+
+    <label for="sia">Símbolo Internacional de Acesso (SIA)</label>
+    <select id="sia">
+      <option value="">— não avaliado —</option>
+      <option value="true">Presente</option>
+      <option value="false">Ausente</option>
+    </select>
+  </div>
+
+  <!-- ================= FOTOS ================= -->
 
   <div id="msg"></div>
 </section>
@@ -525,6 +546,7 @@ const fotos = [null, null, null];
     const img = $('p' + i);
     img.src = URL.createObjectURL(reduzido);
     img.classList.remove('oculto');
+    $('btnAnalisar').disabled = !fotos.some(Boolean);
     if (i === FOTO_DO_SOLO) {
       // Foto trocada: as amostras antigas apontam para uma imagem que não
       // existe mais. Mantê-las mediria a cor errada em silêncio.
@@ -682,6 +704,109 @@ function reduzir(arquivo, maxLado, qualidade) {
 }
 
 // ===========================================================================
+// ANÁLISE DAS FOTOS (passo 1) — o que a imagem responde sem perguntar nada
+// ===========================================================================
+// Chama /api/analisar, guarda o rascunho e some com os campos que a foto já
+// respondeu. É a regra nº7 na tela: campo que a imagem resolve não vira
+// pergunta. O auditor ainda pode corrigir — a imagem propõe, a pessoa decide.
+let rascunhoId = null;
+
+// Atalho para as classes .msg.* que o CSS já define.
+function msg(texto, tipo) {
+  $('msg').innerHTML = '<div class="msg ' + tipo + '">' + texto + '</div>';
+}
+
+const ROTULO_ACHADO = {
+  macaneta_tipo: ['Tipo de maçaneta', 'reconhecido na foto da porta'],
+  sia_presente: ['Símbolo Internacional de Acesso', 'reconhecido na foto da porta'],
+  contraste_lrv_pontos: ['Contraste do piso tátil', 'calculado dos pixels da foto'],
+};
+
+function textoAchado(chave, valor) {
+  if (chave === 'sia_presente') return valor ? 'presente' : 'ausente';
+  if (chave === 'contraste_lrv_pontos') return valor + ' pontos';
+  return String(valor);
+}
+
+// Campos do formulário que deixam de ser perguntados quando a foto responde.
+const CAMPO_DE = { macaneta_tipo: 'macaneta', sia_presente: 'sia' };
+
+function aplicarAchados(dados) {
+  const alvo = $('achados');
+  const preenchido = dados.preenchido_pela_foto || {};
+  const partes = [];
+
+  const chaves = Object.keys(preenchido);
+  if (chaves.length) {
+    partes.push('<div class="ach-tit">A foto respondeu ' + chaves.length +
+                (chaves.length === 1 ? ' item' : ' itens') + '</div>');
+    chaves.forEach(k => {
+      const [rot, fonte] = ROTULO_ACHADO[k] || [k, 'da imagem'];
+      partes.push('<div class="ach-item"><b>' + rot +
+        '<div class="ach-fonte">' + fonte + '</div></b>' +
+        '<span class="ach-val">' + textoAchado(k, preenchido[k]) + '</span></div>');
+      // Some com o campo correspondente: perguntar o que já foi respondido é
+      // o que este passo existe para eliminar.
+      const campo = CAMPO_DE[k];
+      if (campo) {
+        const cx = $(campo).closest('div, section') === null ? null : $(campo);
+        if (cx) { cx.value = k === 'sia_presente' ? String(preenchido[k]) : preenchido[k]; }
+        const rotulo = document.querySelector('label[for="' + campo + '"]');
+        if (rotulo) rotulo.classList.add('oculto');
+        $(campo).classList.add('oculto');
+      }
+    });
+  } else {
+    partes.push('<div class="ach-tit">A foto não respondeu nenhum critério</div>');
+  }
+
+  (dados.avisos || []).forEach(a =>
+    partes.push('<div class="ach-aviso">' + a + '</div>'));
+
+  const ind = dados.indicado_pela_foto || {};
+  if (ind.confianca) {
+    partes.push('<div class="ach-ok">Elementos identificados aparecem no laudo ' +
+      'como indicação, não como medição. Confiança da leitura: ' +
+      ind.confianca + '.</div>');
+  }
+  alvo.innerHTML = partes.join('');
+  alvo.classList.remove('oculto');
+}
+
+$('btnAnalisar').onclick = async () => {
+  const enviaveis = fotos.filter(Boolean);
+  if (!enviaveis.length) return;
+  const b = $('btnAnalisar');
+  b.disabled = true; b.textContent = 'Analisando as fotos...';
+  msg('Enviando as fotos para análise...', 'info');
+
+  const fd = new FormData();
+  enviaveis.forEach(f => fd.append('fotos', f));
+  if (lrvAmostras.tatil && lrvAmostras.adjacente) {
+    fd.append('lrv_amostras', JSON.stringify({
+      foto: FOTO_DO_SOLO, tatil: lrvAmostras.tatil, adjacente: lrvAmostras.adjacente }));
+  }
+  try {
+    const r = await fetch('/api/analisar', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const dados = await r.json();
+    rascunhoId = dados.rascunho;
+    aplicarAchados(dados);
+    msg('Análise pronta. Preencha só o que ficou faltando.', 'ok');
+    b.textContent = 'Analisar de novo';
+  } catch (e) {
+    // Sem rede a análise não acontece, mas o laudo ainda pode ser gerado com
+    // as fotos indo direto no envio. Nada aqui pode travar o auditor.
+    rascunhoId = null;
+    msg('Não deu para analisar agora (' + e.message + '). Você pode preencher ' +
+        'à mão e gerar o laudo — as fotos vão junto.', 'erro');
+    b.textContent = 'Tentar analisar de novo';
+  } finally {
+    b.disabled = false;
+  }
+};
+
+// ===========================================================================
 // ENVIO
 // ===========================================================================
 const num = id => { const v = $(id).value.trim(); return v === '' ? null : parseFloat(v); };
@@ -720,7 +845,13 @@ $('btnEnviar').onclick = async () => {
 
   const fd = new FormData();
   fd.append('payload', JSON.stringify(medicoes));
-  fotos.filter(Boolean).forEach(f => fd.append('fotos', f));
+  if (rascunhoId) {
+    // As fotos já estão no servidor e a visão já rodou: reenviar aqui gastaria
+    // uma segunda chamada ao Gemini e o 4G do auditor, pelo mesmo resultado.
+    fd.append('rascunho', rascunhoId);
+  } else {
+    fotos.filter(Boolean).forEach(f => fd.append('fotos', f));
+  }
 
   $('btnEnviar').disabled = true;
   $('btnEnviar').textContent = 'Analisando…';
@@ -829,6 +960,19 @@ $('btnNova').onclick = () => {
   // As amostras de LRV são de uma foto que acabou de sair de cena.
   lrvLimpar();
   $('lrvPainel').classList.add('oculto');
+  // O rascunho pertence às fotos anteriores; reaproveitá-lo geraria um laudo
+  // com as fotos do local errado.
+  rascunhoId = null;
+  $('achados').classList.add('oculto');
+  $('achados').innerHTML = '';
+  $('btnAnalisar').disabled = true;
+  $('btnAnalisar').textContent = 'Analisar fotos';
+  // Campos que a análise anterior tinha escondido voltam a aparecer.
+  Object.values(CAMPO_DE).forEach(campo => {
+    $(campo).classList.remove('oculto');
+    const rotulo = document.querySelector('label[for="' + campo + '"]');
+    if (rotulo) rotulo.classList.remove('oculto');
+  });
   $('msg').innerHTML = '';
   mostrarTela('telaAuditoria');
 };

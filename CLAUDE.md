@@ -771,6 +771,46 @@ re-skin, achados ao conferir o laudo no navegador):
 3. A coluna "Exigido" com `white-space:nowrap` empurrava a tabela para fora
    da tela em telas estreitas (a classe `.lim` agora deixa o limite quebrar).
 
+## Fluxo de duas etapas — a foto responde antes de a pergunta existir (ago/2026)
+
+`app/rascunho.py` + `POST /api/analisar`. É a regra nº7 saindo do papel.
+
+**O problema que isto corrige:** o formulário pedia `macaneta_tipo` e
+`sia_presente` — exatamente os dois campos que o VLM já responde. Pior: como o
+motor usa `setdefault`, o valor digitado *vencia* o da imagem. O auditor
+trabalhava para suprimir a análise que ele mesmo tinha pedido.
+
+**O fluxo agora:**
+
+1. `POST /api/analisar` recebe só as fotos, anonimiza, salva, roda visão e
+   contraste, grava um rascunho em disco e devolve três listas: o que a foto
+   **preencheu** (vira critério), o que ela apenas **indicou** (não vira) e os
+   **avisos de captura** (foto estourada, confiança baixa).
+2. A tela esconde os campos que a foto respondeu e mostra o que achou.
+3. `POST /api/auditar` recebe o `rascunho` e só o que sobrou.
+
+- **O Gemini é chamado uma vez por auditoria, não duas.** Há teste que falha
+  se `/api/auditar` com rascunho tocar na camada de visão.
+- **A imagem propõe, a pessoa decide:** `setdefault` continua, mas agora a
+  ordem está certa — o que o auditor corrigir na tela vence o da foto.
+- **Rascunho em disco, não em memória.** O processo reinicia sozinho no Render
+  free; em memória, o auditor perderia em campo as fotos que já subiu.
+- **Rascunho não é auditoria:** não entra no banco, não vira laudo, não conta
+  no histórico. É material bruto até alguém pedir o documento.
+- **O id vem da rede** e é validado (`isalnum`) antes de virar caminho de
+  arquivo — sem isso, `"../../etc/passwd"` seria um caminho válido.
+- **O caminho antigo continua**: `/api/auditar` sem rascunho processa as fotos
+  ali mesmo. Sem rede a análise não acontece e o auditor ainda gera o laudo.
+
+**Ordem da tela mudou:** "1. Fotos do local" passou a ser o primeiro cartão, e
+"Medidas com trena" virou "4. O que a foto não respondeu". A ordem antiga
+pedia dezenove campos antes de olhar a primeira imagem.
+
+**Contagem da regra nº7:** dos 22 parâmetros, a foto alimenta 3 (VIS01, POR03,
+VIS02) e o sensor alimenta 3 (inclinações). Num laudo de fachada típico isso
+resolve 4 dos critérios avaliáveis sem digitação nenhuma — medido no fluxo
+real de ponta a ponta, HTTP e Gemini de verdade.
+
 ## Fotos dentro do laudo — implementado ago/2026
 
 `app/evidencia.py`. Item do curto prazo que **dependia da anonimização** e só
