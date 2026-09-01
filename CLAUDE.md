@@ -771,6 +771,33 @@ re-skin, achados ao conferir o laudo no navegador):
 3. A coluna "Exigido" com `white-space:nowrap` empurrava a tabela para fora
    da tela em telas estreitas (a classe `.lim` agora deixa o limite quebrar).
 
+## Fila offline e interface no celular — ago/2026
+
+**Fila offline (`static/index.html`).** Sobrava o maior jeito de perder
+trabalho: o auditor preenche tudo, toca em "Gerar laudo", está sem sinal, e
+perde a auditoria. Agora a auditoria vai para o aparelho e espera.
+
+- **IndexedDB, não localStorage.** Foto é Blob; três fotos em base64 estouram
+  a cota de ~5 MB do localStorage já na primeira auditoria.
+- **As fotos vão guardadas junto, mesmo com rascunho no servidor.** O rascunho
+  pode não existir mais quando a rede voltar (disco efêmero no Render free);
+  reenviar a foto é mais barato que perder a auditoria.
+- **Reenvia sozinha no evento `online`**, e tem botão manual. A fila para no
+  primeiro erro em vez de queimar as pendentes numa rede que voltou ruim.
+- Verificado no navegador derrubando o `fetch`: auditoria guardada com a foto,
+  aviso na tela, e reenvio automático ao restaurar a rede.
+
+**Interface no celular.** Revisão a 375 px, com correções:
+
+- **Alvos de toque em 44 px** (abas, campos, `summary` estavam em 31–42 px).
+  Num produto de acessibilidade, errar isso na própria interface seria
+  constrangedor.
+- **Bloco de regras de foto compactado.** Ele empurrava os botões de captura
+  para fora da primeira tela — o auditor abria o app sem ver o que veio fazer.
+  O detalhe continua no "Como tirar cada uma".
+- **"Analisar fotos" deixou de ser botão secundário**: é o passo 1 do fluxo.
+- Sem overflow horizontal; o passo 1 inteiro cabe em 812 px de altura.
+
 ## Fluxo de duas etapas — a foto responde antes de a pergunta existir (ago/2026)
 
 `app/rascunho.py` + `POST /api/analisar`. É a regra nº7 saindo do papel.

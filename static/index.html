@@ -117,6 +117,21 @@
   .msg.info { background:#eff6ff; color:#1e40af; }
   .msg.ok { background:#f0fdf4; color:#14532d; }
   .msg.alerta { background:#fffbeb; color:#78350f; border-left:4px solid #d97706; }
+  /* 44px é o alvo mínimo confortável de toque. Num produto de
+     acessibilidade, errar isso na própria interface seria constrangedor. */
+  input, select, button { min-height:44px; }
+  .abas button { min-height:44px; }
+  /* `display:flex` some com o triângulo padrão do <summary>; o ::before
+     devolve a pista de que aquilo abre e fecha. */
+  .comofoto summary { min-height:44px; display:flex; align-items:center;
+                      gap:8px; list-style:none; }
+  .comofoto summary::-webkit-details-marker { display:none; }
+  .comofoto summary::before { content:'▸'; transition:transform .12s; }
+  .comofoto[open] summary::before { transform:rotate(90deg); }
+  .fila { background:#fffbeb; border-left:4px solid #d97706; color:#78350f;
+          padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px;
+          line-height:1.45; }
+  .fila button { margin-top:8px; width:100%; }
   .oculto { display:none; }
 
   /* Navegação entre telas */
@@ -169,15 +184,18 @@
     <!-- Regras que valem para as três. A primeira não é estética: sombra
          sobre uma superfície e não sobre a outra falseia o contraste de LRV,
          e foi assim que uma medição de teste passou de 27 para 52 pontos. -->
+    <!-- Compacto de propósito: no celular, um bloco de instruções longo
+         empurra os botões de foto para fora da primeira tela, e o auditor
+         abre o app sem ver o que ele veio fazer. O detalhe fica no
+         "Como tirar cada uma", logo abaixo. -->
     <div class="regras-foto">
       <b>Vale para as três fotos</b>
       <ul>
-        <li><b>Luz igual em toda a cena.</b> Sem sol batendo em uma parte e
-          sombra na outra — é o que mais estraga a leitura.</li>
-        <li><b>Sem contraluz.</b> Fique de costas para o sol, não de frente.</li>
-        <li><b>Chegue perto.</b> O elemento tem que ocupar boa parte do quadro.</li>
-        <li><b>Celular na altura do peito</b>, apontando reto para a superfície.</li>
-        <li><b>Não fotografe pessoas.</b> O sistema borra rostos, mas erra.</li>
+        <li>Luz igual em toda a cena, sem sol de um lado e sombra do outro.</li>
+        <li>De costas para o sol, nunca contra.</li>
+        <li>Perto: o elemento ocupando boa parte do quadro.</li>
+        <li>Celular na altura do peito, apontado reto para a superfície.</li>
+        <li>Sem pessoas no quadro.</li>
       </ul>
     </div>
 
@@ -232,7 +250,7 @@
       <button type="button" id="lrvLimpar" class="sec lrv-limpar">Refazer amostras</button>
     </div>
 
-    <button type="button" id="btnAnalisar" class="sec" disabled>Analisar fotos</button>
+    <button type="button" id="btnAnalisar" disabled>Analisar fotos</button>
 
     <!-- O que a imagem respondeu. Preenchido por /api/analisar, antes de o
          auditor digitar qualquer coisa — é a regra nº7 na tela: cada campo que
@@ -359,6 +377,7 @@
 
   <!-- ================= FOTOS ================= -->
 
+  <div id="filaAviso" class="fila oculto"></div>
   <div id="msg"></div>
 </section>
 
@@ -807,6 +826,90 @@ $('btnAnalisar').onclick = async () => {
 };
 
 // ===========================================================================
+// FILA OFFLINE — o trabalho do auditor não pode morrer por falta de sinal
+// ===========================================================================
+// O resto do sistema inteiro é construído para não perder a captura: a
+// anonimização nunca trava o fluxo, o laudo sai mesmo com foto ilegível. Mas
+// sobrava o buraco maior: auditor preenche tudo, toca em "Gerar laudo", está
+// sem sinal — e perde tudo. Aqui a auditoria vai para o aparelho e espera.
+//
+// IndexedDB, e não localStorage: foto é Blob, e três fotos em base64 estouram
+// a cota de ~5 MB do localStorage na primeira auditoria.
+const FILA_BD = 'axis-fila';
+const FILA_LOJA = 'pendentes';
+
+function abrirFila() {
+  return new Promise((ok, falha) => {
+    const req = indexedDB.open(FILA_BD, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(
+      FILA_LOJA, { keyPath: 'id', autoIncrement: true });
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => falha(req.error);
+  });
+}
+
+function naFila(modo, acao) {
+  return abrirFila().then(bd => new Promise((ok, falha) => {
+    const t = bd.transaction(FILA_LOJA, modo);
+    const r = acao(t.objectStore(FILA_LOJA));
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => falha(r.error);
+  }));
+}
+
+const guardarPendente = item => naFila('readwrite', l => l.add(item));
+const lerPendentes = () => naFila('readonly', l => l.getAll());
+const apagarPendente = id => naFila('readwrite', l => l.delete(id));
+
+async function atualizarAvisoFila() {
+  let pendentes = [];
+  try { pendentes = await lerPendentes(); } catch (e) { return; }
+  const aviso = $('filaAviso');
+  if (!pendentes.length) { aviso.classList.add('oculto'); return; }
+  aviso.innerHTML = '<b>' + pendentes.length + ' auditoria' +
+    (pendentes.length > 1 ? 's guardadas' : ' guardada') + ' no aparelho.</b> ' +
+    'Não foi possível enviar — ficam aqui até dar certo.' +
+    '<button type="button" id="btnFila" class="sec">Enviar agora</button>';
+  aviso.classList.remove('oculto');
+  $('btnFila').onclick = enviarFila;
+}
+
+async function enviarFila() {
+  let pendentes = [];
+  try { pendentes = await lerPendentes(); } catch (e) { return; }
+  if (!pendentes.length) return;
+
+  const b = $('btnFila');
+  if (b) { b.disabled = true; b.textContent = 'Enviando…'; }
+  let enviadas = 0;
+  for (const item of pendentes) {
+    const fd = new FormData();
+    fd.append('payload', item.payload);
+    // O rascunho pode ter sido apagado no servidor (disco efêmero). Por isso
+    // as fotos vão guardadas junto: reenviar é melhor que perder a auditoria.
+    item.fotos.forEach(f => fd.append('fotos', f));
+    try {
+      const r = await fetch('/api/auditar', { method: 'POST', body: fd });
+      const dados = await r.json();
+      if (!dados.id) break;
+      await apagarPendente(item.id);
+      enviadas++;
+    } catch (e) { break; }   // ainda sem rede: para e tenta na próxima
+  }
+  await atualizarAvisoFila();
+  if (enviadas) {
+    msg(enviadas + (enviadas > 1 ? ' auditorias enviadas.' : ' auditoria enviada.') +
+        ' Veja no Histórico.', 'ok');
+  } else {
+    msg('Ainda não deu para enviar. As auditorias continuam guardadas.', 'alerta');
+  }
+}
+
+// Voltou a rede: tenta sozinho, sem o auditor precisar lembrar.
+window.addEventListener('online', enviarFila);
+atualizarAvisoFila();
+
+// ===========================================================================
 // ENVIO
 // ===========================================================================
 const num = id => { const v = $(id).value.trim(); return v === '' ? null : parseFloat(v); };
@@ -862,7 +965,22 @@ $('btnEnviar').onclick = async () => {
     $('msg').innerHTML = '<div class="msg erro">Erro: ' +
       (dados.erro || JSON.stringify(dados)) + '</div>';
   } catch (e) {
-    $('msg').innerHTML = '<div class="msg erro">Falha de rede: ' + e.message + '</div>';
+    // Sem rede: a auditoria vai para o aparelho em vez de virar mensagem de
+    // erro. As fotos vão junto — o rascunho do servidor pode não existir mais
+    // quando a rede voltar (disco efêmero no Render free).
+    try {
+      await guardarPendente({
+        payload: JSON.stringify(medicoes),
+        fotos: fotos.filter(Boolean),
+        quando: new Date().toISOString(),
+      });
+      await atualizarAvisoFila();
+      msg('Sem rede agora. A auditoria foi guardada no aparelho e será enviada ' +
+          'quando a conexão voltar — não refaça as fotos.', 'alerta');
+    } catch (err) {
+      $('msg').innerHTML = '<div class="msg erro">Falha de rede e não foi ' +
+        'possível guardar no aparelho: ' + e.message + '</div>';
+    }
   }
   $('btnEnviar').disabled = false;
   $('btnEnviar').textContent = 'Gerar laudo';
