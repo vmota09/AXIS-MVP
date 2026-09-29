@@ -1369,6 +1369,33 @@ pagante.
 sorteia um a cada subida e todo reinício desloga todo mundo — há aviso no log.
 Em HTTPS, defina também `AXIS_COOKIE_SEGURO=1`.
 
+## Arranque do contêiner publicado — set/2026
+
+`ferramentas/preparar_deploy.py`, chamado pelo `CMD` do Dockerfile antes do
+uvicorn. Existe porque nem o Hugging Face Spaces nem o Render dão shell, e os
+dois erros de configuração abaixo são invisíveis até doerem.
+
+- **Sem `AXIS_SEGREDO`, o contêiner NÃO sobe.** É erro de deploy: aparece no
+  log no momento do deploy, com o operador na frente do painel. Deixar subir
+  trocaria uma falha visível por sessões morrendo em silêncio semanas depois,
+  com o auditor em campo.
+- **Sem nenhuma conta, o contêiner sobe e grita.** Pode ser o primeiro deploy,
+  com a conta a caminho pelas variáveis abaixo; derrubar aqui atrapalharia.
+- **Conta inicial por variável de ambiente:** `AXIS_USUARIO_INICIAL` e
+  `AXIS_SENHA_INICIAL`, definidas nos segredos do serviço. Sem isso o app
+  publicado fica **trancado para sempre** — o portão de login barra inclusive
+  quem publicou, e não há shell para rodar `ferramentas/usuario.py`. Só cria
+  se **não houver nenhuma conta**: a variável esquecida no painel nunca
+  reabre uma senha antiga.
+- O guard carrega o `.env` antes de checar, para avaliar exatamente a mesma
+  configuração que a aplicação vai ver. No contêiner o `.env` não existe (está
+  no `.dockerignore`) e isso vira no-op.
+
+**Checklist de publicação:** definir `AXIS_SEGREDO`, `GEMINI_API_KEY`,
+`AXIS_USUARIO_INICIAL`, `AXIS_SENHA_INICIAL` e `AXIS_COOKIE_SEGURO=1` nos
+segredos do serviço; depois do primeiro acesso, trocar a senha e remover
+`AXIS_SENHA_INICIAL` do painel.
+
 ## Contexto do projeto
 
 Projeto de extensão universitária do IFC — Campus Camboriú, em processo de

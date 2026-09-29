@@ -44,4 +44,13 @@ EXPOSE 7860
 
 # Forma shell (sem colchetes) porque a variável precisa ser expandida em tempo
 # de execução: com a forma JSON, o uvicorn receberia a string "${PORT}".
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}
+#
+# `preparar_deploy.py` roda ANTES do uvicorn e recusa subir sem AXIS_SEGREDO —
+# nem Spaces nem Render dão shell, então um erro de configuração precisa
+# aparecer no log do deploy, com o operador na frente do painel, e não virar
+# sessão morrendo em silêncio semanas depois. Ele também cria a conta inicial
+# a partir de AXIS_USUARIO_INICIAL/AXIS_SENHA_INICIAL quando o banco ainda não
+# tem nenhuma; sem isso o app publicado fica trancado, porque o portão de
+# login barra inclusive quem publicou.
+CMD python ferramentas/preparar_deploy.py \
+    && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}
