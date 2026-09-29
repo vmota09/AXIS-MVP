@@ -137,7 +137,13 @@ REGRAS ABSOLUTAS:
 4. Responda apenas no esquema JSON solicitado.
 
 DEFINIÇÕES:
-- rampa: superfície inclinada contínua que vence desnível, não um degrau.
+- rampa: superfície inclinada CONTÍNUA que liga dois níveis e permite subir
+  em cadeira de rodas. NÃO são rampa, e devem responder false:
+  · meio-fio, mesmo com a guia rebaixada só parcialmente;
+  · soleira ou faixa antiderrapante colada sobre piso plano;
+  · caimento de drenagem ou piso levemente inclinado sem função de acesso.
+  Se houver desnível entre dois pisos e NENHUMA superfície inclinada ligando
+  os dois, responda false — a ausência de rampa é a informação útil ali.
 - degrau_entrada: qualquer degrau ou soleira elevada entre a calçada e a porta.
 - piso_tatil_alerta: piso com relevo de pontos/bolinhas, sinaliza perigo.
 - piso_tatil_direcional: piso com relevo de linhas/barras paralelas, indica caminho.
@@ -225,7 +231,10 @@ def detectar(caminhos_imagens: list[str | Path],
     corpo = json.dumps({
         "contents": [{"parts": partes}],
         "generationConfig": {
-            "temperature": 0,                       # determinismo máximo
+            # Reduz a variação, mas NÃO dá determinismo: medido em quatro
+            # rodadas sobre as mesmas 14 fotos, uma delas alternou a resposta
+            # em todas as quatro. Ver "Aferição da camada de visão".
+            "temperature": 0,
             "responseMimeType": "application/json",
             "responseSchema": ESQUEMA,
         },

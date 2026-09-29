@@ -1311,17 +1311,68 @@ positivos não entraram em índice nenhum; aparecem no laudo como indicação, n
 bloco que diz "Indicação, não medição". A decisão de ago/2026 de não deixar
 flag de presença virar critério foi o que segurou este caso.
 
-**Achado que exige atenção — a confiança declarada é inerte.** As 12 fotos
-voltaram com `confianca: alta`, inclusive as quatro erradas. O código usa
-`confianca == "baixa"` para impedir que a leitura alimente critério (ver
-"Detecção de elementos"); nesta amostra essa válvula **nunca disparou**. Ela
-não está errada, está sem uso: o modelo não se declara inseguro quando erra.
-Não confiar nela como única proteção — o que protege de verdade é a lista
-curta de flags que viram critério.
+### Segunda rodada — maçanetas, e o que a confiança realmente mede (set/2026)
 
-**Pendência:** `macaneta_tipo` ficou 0/0 — nenhuma das 12 fotos tem maçaneta
-enquadrada, e é um dos dois campos que viram critério. Falta foto de porta com
-maçaneta visível no conjunto de aferição.
+Entraram `porta-01` (bola) e `porta-02` (alavanca), fechando o buraco de
+`macaneta_tipo`, que estava 0/0 e é **um dos dois únicos campos que viram
+critério**. Resultado: **2/2, 100%** — a metade do que a visão decide no laudo
+saiu de "nunca medida" para "medida e correta".
+
+Com 14 fotos: **97% (90/93)**.
+
+**Correção de uma afirmação da primeira rodada.** Ficou registrado que "a
+confiança declarada é inerte". Está errado, e o erro veio da amostra: as 12
+fotos iniciais eram todas de cena aberta. Com as duas fotos de maçaneta em
+close, a confiança **disparou corretamente** (`baixa` nas duas) — são fotos em
+que nenhum elemento de rota aparece, e o modelo declarou insegurança sobre o
+que não dava para ver, acertando `macaneta_tipo` ao mesmo tempo.
+
+A caracterização certa é mais útil que a anterior:
+
+> `confianca` é um sinal de **"o enquadramento mostra isto?"**, não de **"eu
+> estou certo?"**. Ela dispara quando o assunto está fora do quadro; não
+> dispara quando o modelo lê errado algo que está claramente visível.
+
+Isso justifica a trava existente (confiança baixa não alimenta critério) e ao
+mesmo tempo proíbe tratá-la como rede de segurança contra leitura errada.
+
+**Sinal que funciona contra ambiguidade: discordância entre rodadas.** Quatro
+rodadas sobre as mesmas fotos mostraram que `piso-04` (soleira com faixas
+antiderrapantes) **alterna a resposta em todas as quatro** — é o caso
+genuinamente ambíguo do conjunto, e a discordância o denuncia sem perguntar
+nada ao modelo. Caminho concreto para o futuro: rodar a detecção duas vezes e
+marcar como não confiável o campo que discordar. Custo: duas chamadas.
+**Limite:** discordância pega ambiguidade, não erro sistemático — `piso-06`
+concordava consigo mesmo e estava errado nas duas rodadas.
+
+**`temperature: 0` não dá determinismo.** O comentário em `vision.py` dizia
+"determinismo máximo"; quatro rodadas sobre as mesmas fotos desmentem. O
+comentário foi corrigido.
+
+### Mudança de prompt medida, mantida por causa da regra nº5
+
+A definição de rampa foi afiada para excluir explicitamente o que o modelo
+confundia: meio-fio, soleira com faixa antiderrapante e caimento de drenagem.
+Medido em duas rodadas antes e duas depois:
+
+| foto | antes | depois | leitura |
+| --- | --- | --- | --- |
+| `piso-06` (meio-fio lido como rampa) | ERRO, ERRO | ok, ok | **corrigido** |
+| `piso-04` (soleira antiderrapante) | ERRO, ok | ERRO, ok | moeda ao ar, sem relação com o prompt |
+| `piso-07` (bancos de praça) | ok, ok | ERRO, ERRO | **regressão causada pelo prompt** |
+
+A contagem total não mudou (97% antes e depois), mas **a troca é favorável e é
+por isso que a mudança fica**: saiu um falso positivo em `tem_rampa`, que
+afirma acessibilidade onde há meio-fio, e entrou um em
+`obstaculos_na_calcada`, que reprova banco de praça a mais. Um erra para o
+lado que a regra nº5 chama de mais grave; o outro erra para o lado cauteloso.
+
+**Limite metodológico a respeitar:** 14 fotos, com variação de 1 a 2 campos
+entre rodadas idênticas. Diferenças pequenas de acurácia **não são
+mensuráveis** neste conjunto — só efeitos que se repetem nas duas rodadas
+(como os três da tabela) valem como sinal. E ajustar prompt medindo no mesmo
+conjunto é sobreajuste: para decidir mudanças finas, o conjunto precisa
+crescer e ganhar um recorte separado de validação.
 
 ## Escopo do Bloco 1 (calçada) — restrito à entrada do ambiente (set/2026)
 

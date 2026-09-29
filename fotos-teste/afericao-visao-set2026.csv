@@ -1,13 +1,15 @@
 ﻿arquivo;tem_rampa;tem_degrau_entrada;tem_corrimao;tem_piso_tatil_alerta;tem_piso_tatil_direcional;tem_sia;obstaculos_na_calcada;macaneta_tipo;confianca;observacao
-fachada-01.jpeg;False;False;False;False;;False;;;alta;
-fachada-02.jpeg;False;False;False;False;False;False;False;indeterminado;alta;Entrada em nível sem desnível evidente, sem rampa nem degrau visíveis na entrada.
-fachada-03.jpeg;True;False;True;False;False;False;False;indeterminado;alta;Ha uma rampa de acesso com corrimao verde apenas do lado externo visivel. Nao ha piso tatil ou simbolo internacional de acesso visiveis na fachada.
-piso-01.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra piso tátil direcional no interior.
+fachada-01.jpeg;False;False;False;False;False;False;False;indeterminado;alta;A entrada e a área interna visível estão no mesmo nível da calçada/patamar, sem degraus ou rampas visíveis.
+fachada-02.jpeg;False;False;False;False;;False;False;;alta;
+fachada-03.jpeg;True;False;True;False;False;False;False;indeterminado;alta;Existe uma rampa de acesso com corrimão verde em um dos lados visíveis, mas sem piso tátil ou SIA aparentes.
+piso-01.jpeg;False;False;False;True;True;False;False;indeterminado;alta;Piso tátil direcional e de alerta visíveis no interior da edificação, sem degraus ou rampa aparentes nesta vista.
 piso-02.jpeg;False;False;False;True;True;False;False;indeterminado;alta;Piso tátil direcional e de alerta presentes no corredor interno.
-piso-03.jpeg;False;False;False;True;True;False;False;indeterminado;alta;A imagem mostra claramente piso tatil de alerta e direcional no chao. Outros elementos nao estao visiveis nesta foto.
-piso-04.jpeg;True;False;False;True;True;False;False;indeterminado;alta;Presenca de rampa com piso antiderrapante e piso tatil de alerta e direcional. Nao ha corrimoes ou degraus na entrada.
-piso-05.jpeg;False;False;False;False;False;False;False;indeterminado;alta;Caminho plano em pavers com pilares de sustentação e sem obstáculos visíveis na rota principal, sem piso tátil, rampa ou degraus.
-piso-06.jpeg;True;False;False;True;True;True;False;indeterminado;alta;A imagem mostra uma rampa de acesso com piso tátil direcional e de alerta, e uma vaga reservada com o SIA no chão.
-piso-07.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra uma calcada com piso tatil direcional e bancos de praca.
-piso-08.jpeg;False;False;False;False;True;False;False;;alta;
-piso-09.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra uma calçada com piso tátil direcional danificado. Não é possível ver a entrada do estabelecimento nesta foto.
+piso-03.jpeg;False;False;False;True;True;False;False;indeterminado;alta;A imagem mostra claramente piso tatil de alerta e direcional no chao interno, mas nao exibe rampa, degraus de entrada ou SIA.
+piso-04.jpeg;False;False;False;True;True;False;False;indeterminado;alta;A imagem mostra uma rampa de acesso suave com faixas antiderrapantes e piso tatil de alerta e direcional.
+piso-05.jpeg;False;False;False;False;False;False;False;indeterminado;alta;
+piso-06.jpeg;False;False;False;True;True;False;False;indeterminado;alta;A imagem mostra uma calçada com piso intertravado, piso tátil direcional e de alerta, mas não há rampa de acesso propriamente dita ou entrada de estabelecimento visível na foto.
+piso-07.jpeg;False;False;False;False;True;False;True;indeterminado;alta;A imagem mostra um piso de pavers com piso tatil direcional em bom estado e bancos nas laterais que podem ser considerados obstaculos na calcada.
+piso-08.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra apenas uma calçada com piso tátil direcional e canaleta de drenagem ao lado da rua. Não há estabelecimento comercial visível.
+piso-09.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra uma calçada com piso tátil direcional danificado e quebrado, ausência de rampa e ausência de piso tátil de alerta.
+porta-01.jpeg;False;False;False;False;;False;;bola;baixa;A imagem mostra apenas o fecho da porta em close, sem exibir a fachada, rampa, degrau, calçada ou elementos de acessibilidade gerais.
+porta-02.jpeg;False;False;False;False;False;False;False;alavanca;alta;A imagem mostra apenas o fecho/maçaneta de alavanca de uma porta branca.
