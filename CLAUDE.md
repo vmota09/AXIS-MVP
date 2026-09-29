@@ -1274,6 +1274,55 @@ manhã cedo ou em dia nublado, evitando sol de meio-dia.
 tátil trincadas e soltas. Não existe critério de integridade da sinalização
 nos 22 parâmetros — candidato a novo critério.
 
+## Aferição da camada de visão — primeira rodada completa (set/2026)
+
+12 fotos reais do IFC Camboriú contra gabarito preenchido à mão. Saída em
+`fotos-teste/afericao-visao-set2026.csv`. **95% de acerto (75/79), 0 falhas de
+chamada.** Primeiro número de acurácia que o projeto tem — até aqui a resposta
+à pergunta de banca era "não medimos".
+
+| elemento | avaliado | acerto | falso+ | falso− | taxa |
+| --- | --- | --- | --- | --- | --- |
+| tem_rampa | 12 | 10 | **2** | 0 | 83% |
+| tem_degrau_entrada | 9 | 8 | 0 | 1 | 89% |
+| tem_corrimao | 12 | 12 | 0 | 0 | 100% |
+| tem_piso_tatil_alerta | 12 | 11 | 0 | 1 | 92% |
+| tem_piso_tatil_direcional | 12 | 12 | 0 | 0 | 100% |
+| tem_sia | 12 | 12 | 0 | 0 | 100% |
+| obstaculos_na_calcada | 10 | 10 | 0 | 0 | 100% |
+
+**O controle negativo passou.** `piso-05` (passeio intertravado, sem piso tátil
+nenhum) não gerou piso tátil fantasma — a linha que valia mais que as outras.
+
+**Os dois falsos positivos são ambos `tem_rampa`, e são o erro da regra nº5:**
+
+- `piso-04` — soleira com faixas antiderrapantes lida como "rampa com piso
+  antiderrapante". Caso genuinamente ambíguo; o gabarito humano marcou degrau.
+  Na mesma foto o modelo também perdeu o degrau (falso negativo), ou seja,
+  trocou uma barreira por uma solução.
+- `piso-06` — **declarou rampa onde há meio-fio** entre a vaga acessível e a
+  calçada. É a foto em que a barreira É o assunto: vaga com SIA pintado e sem
+  rebaixamento para chegar nela. O modelo afirmou acessibilidade exatamente
+  onde ela falta.
+
+**Mitigação que já existia e funcionou:** `tem_rampa` **não alimenta critério**
+— `para_medicoes` só promove `macaneta_tipo` e `sia_presente`. Os dois falsos
+positivos não entraram em índice nenhum; aparecem no laudo como indicação, no
+bloco que diz "Indicação, não medição". A decisão de ago/2026 de não deixar
+flag de presença virar critério foi o que segurou este caso.
+
+**Achado que exige atenção — a confiança declarada é inerte.** As 12 fotos
+voltaram com `confianca: alta`, inclusive as quatro erradas. O código usa
+`confianca == "baixa"` para impedir que a leitura alimente critério (ver
+"Detecção de elementos"); nesta amostra essa válvula **nunca disparou**. Ela
+não está errada, está sem uso: o modelo não se declara inseguro quando erra.
+Não confiar nela como única proteção — o que protege de verdade é a lista
+curta de flags que viram critério.
+
+**Pendência:** `macaneta_tipo` ficou 0/0 — nenhuma das 12 fotos tem maçaneta
+enquadrada, e é um dos dois campos que viram critério. Falta foto de porta com
+maçaneta visível no conjunto de aferição.
+
 ## Escopo do Bloco 1 (calçada) — restrito à entrada do ambiente (set/2026)
 
 Decisão de produto (10/set/2026, a partir de conversa direta sobre o que a Ficha de Validação Normativa deveria

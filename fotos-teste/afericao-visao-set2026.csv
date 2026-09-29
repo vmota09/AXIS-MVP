@@ -1,0 +1,13 @@
+﻿arquivo;tem_rampa;tem_degrau_entrada;tem_corrimao;tem_piso_tatil_alerta;tem_piso_tatil_direcional;tem_sia;obstaculos_na_calcada;macaneta_tipo;confianca;observacao
+fachada-01.jpeg;False;False;False;False;;False;;;alta;
+fachada-02.jpeg;False;False;False;False;False;False;False;indeterminado;alta;Entrada em nível sem desnível evidente, sem rampa nem degrau visíveis na entrada.
+fachada-03.jpeg;True;False;True;False;False;False;False;indeterminado;alta;Ha uma rampa de acesso com corrimao verde apenas do lado externo visivel. Nao ha piso tatil ou simbolo internacional de acesso visiveis na fachada.
+piso-01.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra piso tátil direcional no interior.
+piso-02.jpeg;False;False;False;True;True;False;False;indeterminado;alta;Piso tátil direcional e de alerta presentes no corredor interno.
+piso-03.jpeg;False;False;False;True;True;False;False;indeterminado;alta;A imagem mostra claramente piso tatil de alerta e direcional no chao. Outros elementos nao estao visiveis nesta foto.
+piso-04.jpeg;True;False;False;True;True;False;False;indeterminado;alta;Presenca de rampa com piso antiderrapante e piso tatil de alerta e direcional. Nao ha corrimoes ou degraus na entrada.
+piso-05.jpeg;False;False;False;False;False;False;False;indeterminado;alta;Caminho plano em pavers com pilares de sustentação e sem obstáculos visíveis na rota principal, sem piso tátil, rampa ou degraus.
+piso-06.jpeg;True;False;False;True;True;True;False;indeterminado;alta;A imagem mostra uma rampa de acesso com piso tátil direcional e de alerta, e uma vaga reservada com o SIA no chão.
+piso-07.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra uma calcada com piso tatil direcional e bancos de praca.
+piso-08.jpeg;False;False;False;False;True;False;False;;alta;
+piso-09.jpeg;False;False;False;False;True;False;False;indeterminado;alta;A imagem mostra uma calçada com piso tátil direcional danificado. Não é possível ver a entrada do estabelecimento nesta foto.
