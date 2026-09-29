@@ -18,6 +18,11 @@ opencv-python-headless<5
 
 # Testes
 pytest>=8.0
+# Exigido pelo TestClient do Starlette, usado em tests/test_porta_de_entrada.py
+# para exercitar o middleware de login (que só dá para testar com um cliente
+# HTTP de verdade). Sem httpx o pytest falha na COLETA e a suíte inteira para
+# de rodar — não é dependência de produção, mas é de teste.
+httpx>=0.27
 
 # Postgres — só é usado se DATABASE_URL existir. Sem a variável, o sistema
 # roda em SQLite e nem importa este pacote. Vem instalado para que plugar um
