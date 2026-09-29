@@ -15,14 +15,19 @@ import sys
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
+from fastapi import FastAPI, File, Form, Request, Response, UploadFile
+from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
+                               RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 
-from . import (anonimizar, banco, config, contraste, evidencia, exportar,
-               rascunho, rules, report, versao, vision)
+from . import (anonimizar, banco, config, contas, contraste, evidencia,
+               exportar, rascunho, report, rules, saneamento, versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
+
+# Teto por foto. Celular moderno produz 3 a 12 MB; 25 MB dá folga para HEIC
+# grande sem deixar o servidor ser entupido por um upload de vídeo renomeado.
+LIMITE_FOTO_BYTES = 25 * 1024 * 1024
 
 # Carrega o `.env` ANTES de qualquer leitura de variável de ambiente — abaixo
 # `_resolver_dados()` já consulta AXIS_DADOS. Em produção o arquivo não existe
@@ -83,6 +88,90 @@ BD = banco.abrir(BANCO)
 
 
 # ---------------------------------------------------------------------------
+# Porta de entrada
+# ---------------------------------------------------------------------------
+
+# Rotas que funcionam sem login. Curta de propósito: tudo que não está aqui
+# exige sessão, então esquecer de proteger um endpoint novo falha fechado.
+ABERTAS = {"/api/saude", "/api/login", "/api/sessao", "/login", "/login.html"}
+PREFIXOS_ABERTOS = ("/icons/", "/manifest.webmanifest", "/favicon.ico")
+
+
+@app.middleware("http")
+async def exigir_sessao(request: Request, chamar):
+    """Bloqueia quem não está logado.
+
+    Middleware, e não dependência por rota: dependência se esquece de colocar
+    numa rota nova, middleware não. A lista de exceções é explícita e curta.
+
+    Resposta diferente para navegador e para API: quem pediu HTML é mandado
+    para a tela de login; quem chamou a API leva 401 com JSON, porque um
+    redirecionamento no meio de um `fetch` vira erro incompreensível na tela.
+    """
+    caminho = request.url.path
+    aberta = (caminho in ABERTAS
+              or caminho.startswith(PREFIXOS_ABERTOS)
+              or request.method == "OPTIONS")
+    if aberta or contas.usuario_da_sessao(request.cookies.get(contas.COOKIE)):
+        return await chamar(request)
+
+    if caminho.startswith("/api/") or caminho.startswith("/laudo/"):
+        return JSONResponse({"erro": "sessão expirada ou ausente"},
+                            status_code=401)
+    return RedirectResponse("/login", status_code=303)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def tela_de_login():
+    """Rota explícita porque o `StaticFiles` está montado na raiz e só
+    serviria `/login.html`. Um endereço sem extensão é o que se digita."""
+    arquivo = BASE / "static" / "login.html"
+    if not arquivo.is_file():
+        return HTMLResponse("<h1>AXIS</h1><p>Tela de login ausente.</p>",
+                            status_code=500)
+    return HTMLResponse(arquivo.read_text(encoding="utf-8"))
+
+
+@app.post("/api/login")
+async def entrar(response: Response, usuario: str = Form(...),
+                 senha: str = Form(...)):
+    """Confere a senha e devolve o cookie de sessão.
+
+    Mensagem única para usuário inexistente e senha errada: dizer qual dos
+    dois falhou entrega a lista de quem tem conta.
+    """
+    guardado = BD.hash_do_usuario(usuario.strip())
+    if not guardado or not contas.senha_confere(senha, guardado):
+        return JSONResponse({"erro": "usuário ou senha incorretos"},
+                            status_code=401)
+
+    resposta = JSONResponse({"usuario": usuario.strip()})
+    resposta.set_cookie(
+        contas.COOKIE, contas.criar_sessao(usuario.strip()),
+        max_age=contas.DURACAO_SESSAO,
+        httponly=True,          # JavaScript da página não lê o cookie
+        samesite="lax",         # não viaja em requisição de outro site
+        secure=bool(os.getenv("AXIS_COOKIE_SEGURO")),
+    )
+    return resposta
+
+
+@app.post("/api/sair")
+def sair():
+    resposta = JSONResponse({"ok": True})
+    resposta.delete_cookie(contas.COOKIE)
+    return resposta
+
+
+@app.get("/api/sessao")
+def sessao(request: Request):
+    """Quem está logado. A tela usa isto para decidir o que mostrar."""
+    usuario = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
+    return {"usuario": usuario, "autenticado": usuario is not None,
+            "ha_usuarios": BD.contar_usuarios() > 0}
+
+
+# ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
 
@@ -109,22 +198,99 @@ def versao_em_execucao():
     return dados
 
 
-async def _processar_fotos(id_: str, fotos: list) -> tuple[list, dict]:
-    """Anonimiza, salva e analisa as fotos. Devolve (caminhos, achados).
+def _lrv_vale_como_criterio(medida: dict, medicoes: dict) -> bool:
+    """A medida de contraste pode virar critério de conformidade?
 
-    Isolado porque agora dois endpoints precisam disso: `/api/analisar`, que
-    só olha as fotos, e `/api/auditar`, quando o auditor manda as fotos junto
-    sem ter passado pela análise.
+    Duas condições, e a segunda é a que fecha o buraco da sombra: amostra
+    escura e uniforme é indistinguível de piso claro sob sombra uniforme (ver
+    `app/contraste.py`), e nesse caso a medida só vale depois que alguém que
+    esteve no local confirmar que as duas superfícies estavam sob a mesma luz.
+
+    Ausência de confirmação é tratada como "não confirmado", nunca como "sim":
+    é a regra nº3 aplicada a um fato que ninguém informou.
     """
-    caminhos = []
+    if not medida.get("confiavel"):
+        return False
+    if not medida.get("exige_confirmacao_de_luz"):
+        return True
+    return medicoes.get("lrv_mesma_luz") is True
+
+
+def _e_imagem(dados: bytes) -> bool:
+    """O arquivo é uma imagem que o sistema consegue abrir?"""
+    if not dados or len(dados) > LIMITE_FOTO_BYTES:
+        return False
+    try:
+        import io
+
+        from PIL import Image
+        with Image.open(io.BytesIO(dados)) as im:
+            im.verify()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _extensao(dados: bytes) -> str:
+    """Extensão a partir do conteúdo real do arquivo."""
+    try:
+        import io
+
+        from PIL import Image
+        with Image.open(io.BytesIO(dados)) as im:
+            return {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp",
+                    "HEIF": ".heic"}.get(im.format or "", ".jpg")
+    except Exception:  # noqa: BLE001
+        return ".jpg"
+
+
+async def _processar_fotos(id_: str, fotos: list) -> tuple[list, dict, list]:
+    """Anonimiza, salva e analisa as fotos.
+
+    Devolve (caminhos, achados, originais). `originais` são os bytes como
+    chegaram do celular, mantidos APENAS em memória, e existem por causa de um
+    defeito medido contra as fotos reais do IFC (rodada 01, set/2026):
+
+    O anonimizador é um Haar cascade, e o padrão repetitivo de calotas do piso
+    tátil dispara a cascata de rosto — 13 regiões falsas em 7 fotos de chão,
+    sem nenhuma pessoa. O borrão cai sobre o próprio piso que está sendo
+    medido, e mosaico HOMOGENEÍZA pixel: numa das fotos a dispersão da amostra
+    caiu de 23,0 para 7,6, e uma amostra que a trava de qualidade recusaria
+    corretamente passou a ser aceita. A anonimização estava fabricando
+    confiança que a foto não tinha — falso "conforme" pela porta dos fundos
+    (regra nº5).
+
+    Por isso as duas coisas são separadas de forma explícita:
+      - o que vai para o DISCO e para o laudo é sempre a versão borrada;
+      - o que alimenta a MEDIÇÃO é o original, em memória, que nunca é gravado.
+
+    Isolado numa função porque dois endpoints precisam disso: `/api/analisar`,
+    que só olha as fotos, e `/api/auditar`, quando o auditor manda as fotos
+    junto sem ter passado pela análise.
+    """
+    caminhos, originais = [], []
     for i, foto in enumerate(fotos[:3]):
-        destino = UPLOADS / f"{id_}_{i}{Path(foto.filename or '.jpg').suffix}"
+        bruto = await foto.read()
+
+        # Só imagem legível vai ao disco. Sem esta checagem, qualquer arquivo
+        # com nome terminado em .jpg era gravado — sondagem de set/2026 subiu
+        # texto puro, arquivo vazio e um .php sem nenhuma reclamação. Não é
+        # ameaça imediata (a pasta não é servida pela web), mas guardar
+        # arquivo arbitrário enviado por terceiro é dívida que não rende.
+        if not _e_imagem(bruto):
+            print(f"AVISO: {foto.filename!r} não é imagem legível — ignorada",
+                  file=sys.stderr, flush=True)
+            continue
+
+        # Extensão derivada do CONTEÚDO, não do nome que o cliente mandou.
+        destino = UPLOADS / f"{id_}_{i}{_extensao(bruto)}"
         # A ordem importa (RNF05/LGPD): o original nunca toca o disco. Como a
         # camada de visão lê desses caminhos, é a versão borrada que sobe para
         # o Gemini. Ver `app/anonimizar.py`.
-        seguro, _ = anonimizar.anonimizar(await foto.read(), destino.name)
+        seguro, _ = anonimizar.anonimizar(bruto, destino.name)
         destino.write_bytes(seguro)
         caminhos.append(destino)
+        originais.append(bruto)
 
     achados = {"deteccao": None, "medicoes": {}, "flags": None}
     if caminhos:
@@ -133,7 +299,7 @@ async def _processar_fotos(id_: str, fotos: list) -> tuple[list, dict]:
         achados["flags"] = extra.pop("_flags_visao", None)
         achados["medicoes"] = extra
         achados["deteccao"] = deteccao
-    return caminhos, achados
+    return caminhos, achados, originais
 
 
 @app.post("/api/analisar")
@@ -149,7 +315,7 @@ async def analisar(fotos: list[UploadFile] = File(default=[]),
         return JSONResponse({"erro": "envie ao menos uma foto"}, status_code=400)
 
     id_ = uuid.uuid4().hex[:12]
-    caminhos, achados = await _processar_fotos(id_, fotos)
+    caminhos, achados, originais = await _processar_fotos(id_, fotos)
 
     amostras = None
     if lrv_amostras:
@@ -160,8 +326,10 @@ async def analisar(fotos: list[UploadFile] = File(default=[]),
 
     medida_lrv = None
     if amostras:
-        medida_lrv = contraste.das_medicoes({"lrv_amostras": amostras}, caminhos)
-        if medida_lrv and medida_lrv["confiavel"]:
+        # `originais`, não `caminhos`: medir sobre a foto que o borrão não
+        # tocou. Ver a nota em `_processar_fotos`.
+        medida_lrv = contraste.das_medicoes({"lrv_amostras": amostras}, originais)
+        if medida_lrv and _lrv_vale_como_criterio(medida_lrv, {}):
             achados["medicoes"]["contraste_lrv_pontos"] = medida_lrv["valor"]
 
     rascunho.salvar(UPLOADS, id_, {
@@ -196,7 +364,12 @@ async def auditar(
       porque o app pode gerar laudo sem passar pela análise (sem rede, com
       pressa, ou integrações que só conhecem este endpoint).
     """
-    medicoes = json.loads(payload)
+    try:
+        medicoes = saneamento.limpar(saneamento.ler_payload(payload))
+    except saneamento.PayloadInvalido as e:
+        # 400, nunca 500: o erro é de quem enviou, e a mensagem tem que dizer
+        # o que fazer. Ver a doutrina em `app/saneamento.py`.
+        return JSONResponse({"erro": str(e)}, status_code=400)
     id_ = uuid.uuid4().hex[:12]
 
     guardado = rascunho.carregar(UPLOADS, rascunho_id) if rascunho_id else None
@@ -210,8 +383,13 @@ async def auditar(
         for chave, valor in (guardado.get("medicoes") or {}).items():
             medicoes.setdefault(chave, valor)
         medicoes.setdefault("lrv_amostras", guardado.get("lrv_amostras"))
+        # A confirmação de luz chega agora, no payload, depois que a tela
+        # perguntou. É por isso que a medida guardada pelo rascunho só vira
+        # critério aqui, e não lá atrás em `/api/analisar`.
+        if medida_lrv and _lrv_vale_como_criterio(medida_lrv, medicoes):
+            medicoes.setdefault("contraste_lrv_pontos", medida_lrv["valor"])
     else:
-        caminhos, achados = await _processar_fotos(id_, fotos)
+        caminhos, achados, originais = await _processar_fotos(id_, fotos)
         flags_visao = achados["flags"]
         for chave, valor in achados["medicoes"].items():
             medicoes.setdefault(chave, valor)
@@ -221,8 +399,8 @@ async def auditar(
         # critério se a amostra passou nas travas de qualidade: amostra
         # estourada de sol produz número plausível e errado, e se ele passar
         # do limite o laudo atesta contraste inexistente (regra nº5).
-        medida_lrv = contraste.das_medicoes(medicoes, caminhos) if caminhos else None
-        if medida_lrv and medida_lrv["confiavel"]:
+        medida_lrv = contraste.das_medicoes(medicoes, originais) if originais else None
+        if medida_lrv and _lrv_vale_como_criterio(medida_lrv, medicoes):
             medicoes.setdefault("contraste_lrv_pontos", medida_lrv["valor"])
 
     # Motor de regras — determinístico, é ele que produz o laudo
@@ -235,7 +413,7 @@ async def auditar(
     # o auditor precisa saber que a foto não serviu, senão lê "não avaliado" e
     # acha que esqueceu de tocar na tela.
     if medida_lrv:
-        usada = (medida_lrv["confiavel"]
+        usada = (_lrv_vale_como_criterio(medida_lrv, medicoes)
                  and medicoes.get("contraste_lrv_pontos") == medida_lrv["valor"])
         resultado["medidas_da_imagem"] = [{**medida_lrv, "usada": usada}]
 

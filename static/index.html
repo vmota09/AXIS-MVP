@@ -257,6 +257,20 @@
          a foto resolve é um campo que deixa de ser perguntado. -->
     <div id="achados" class="achados oculto"></div>
 
+    <!-- Uma pergunta, e só quando a foto não resolve sozinha. Piso escuro e
+         piso claro na sombra são idênticos em pixel; quem esteve no local
+         sabe a diferença, o servidor não. Sem resposta, o contraste fica
+         "não avaliado" — ver `_lrv_vale_como_criterio` em app/main.py. -->
+    <div id="perguntaLuz" class="achados oculto" style="margin-top:10px">
+      <div class="ach-tit">Uma pergunta antes de fechar</div>
+      <div class="ach-aviso" id="perguntaLuzTexto"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button type="button" id="luzSim" class="sec">Sim, mesma luz</button>
+        <button type="button" id="luzNao" class="sec">Não / não sei</button>
+      </div>
+      <div id="luzResposta" class="ach-ok oculto" style="margin-top:8px"></div>
+    </div>
+
     <input id="f0" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
@@ -750,6 +764,31 @@ function textoAchado(chave, valor) {
 // Campos do formulário que deixam de ser perguntados quando a foto responde.
 const CAMPO_DE = { macaneta_tipo: 'macaneta', sia_presente: 'sia' };
 
+// null = ainda não perguntado; true/false = resposta do auditor.
+let lrvMesmaLuz = null;
+
+function mostrarPerguntaLuz(dados) {
+  const bloco = $('perguntaLuz');
+  if (!dados.confirmar_mesma_luz) { bloco.classList.add('oculto'); return; }
+  $('perguntaLuzTexto').textContent =
+    'A amostra do piso ficou escura e uniforme. Isso costuma ser piso escuro ' +
+    'de verdade, mas seria igual se houvesse sombra sobre ele. As duas ' +
+    'superfícies que você tocou estavam sob a mesma luz?';
+  bloco.classList.remove('oculto');
+}
+
+function responderLuz(valor) {
+  lrvMesmaLuz = valor;
+  const r = $('luzResposta');
+  r.textContent = valor
+    ? 'Confirmado — a medida de contraste vai entrar no laudo.'
+    : 'Sem confirmação, o contraste fica como "não avaliado" no laudo. ' +
+      'Se puder, refaça a foto com as duas superfícies sob a mesma luz.';
+  r.classList.remove('oculto');
+  $('luzSim').classList.toggle('ativa', valor === true);
+  $('luzNao').classList.toggle('ativa', valor === false);
+}
+
 function aplicarAchados(dados) {
   const alvo = $('achados');
   const preenchido = dados.preenchido_pela_foto || {};
@@ -790,7 +829,11 @@ function aplicarAchados(dados) {
   }
   alvo.innerHTML = partes.join('');
   alvo.classList.remove('oculto');
+  mostrarPerguntaLuz(dados);
 }
+
+$('luzSim').onclick = () => responderLuz(true);
+$('luzNao').onclick = () => responderLuz(false);
 
 $('btnAnalisar').onclick = async () => {
   const enviaveis = fotos.filter(Boolean);
@@ -943,6 +986,10 @@ $('btnEnviar').onclick = async () => {
       adjacente: lrvAmostras.adjacente,
     };
   }
+  // A confirmação de luz só vai quando foi respondida. Ausente = não
+  // confirmado, que é como o servidor trata (regra nº3).
+  if (lrvMesmaLuz !== null) medicoes.lrv_mesma_luz = lrvMesmaLuz;
+
   // Remove nulos: chave ausente = "não avaliado" no motor de regras.
   Object.keys(medicoes).forEach(k => medicoes[k] == null && delete medicoes[k]);
 
@@ -1029,14 +1076,85 @@ function nomeBase(laudo) {
 
 let laudoAtual = null;
 
+// Mesma regra do laudo em PDF (`destaque_do_indice`, `_frase_de_cobertura` e
+// `cor_indice` em app/report.py). Se mudar aqui, mude lá: a tela e o
+// documento não podem contar histórias diferentes sobre o mesmo número.
+const MINIMO_DE_CRITERIOS_PARA_PERCENTUAL = 3;
+
+function fraseDeCobertura(avaliados, conformes, naoAvaliados, total) {
+  const reprovados = avaliados - conformes;
+  let inicio;
+  if (avaliados === 1) {
+    inicio = 'Foi possível avaliar 1 dos ' + total + ' critérios, ' +
+      (conformes ? 'e ele está conforme.' : 'e ele não atende à norma.');
+  } else {
+    let veredito;
+    if (!conformes) veredito = 'nenhum deles atende à norma';
+    else if (!reprovados) veredito = 'todos atendem à norma';
+    else veredito = conformes + ' atendem à norma e ' + reprovados + ' não';
+    inicio = 'Foi possível avaliar ' + avaliados + ' dos ' + total +
+             ' critérios, e ' + veredito + '.';
+  }
+  if (!naoAvaliados) return inicio;
+  const plural = naoAvaliados !== 1 ? 'critérios ficaram' : 'critério ficou';
+  return inicio + ' Os outros ' + naoAvaliados + ' ' + plural +
+         ' sem avaliação — este laudo não afirma nada sobre eles.';
+}
+
+// O destaque tem que ser a coisa mais verdadeira que dá para dizer com o que
+// foi medido: porcentagem com amostra grande, veredito com amostra pequena,
+// e "não foi possível avaliar" quando não há amostra nenhuma.
+function cartaoDoIndice(d) {
+  const avaliados = d.criterios_avaliados || 0;
+  const conformes = d.criterios_conformes || 0;
+  const naoAval = d.criterios_nao_avaliados || 0;
+  const total = avaliados + naoAval;
+
+  if (d.indice_conformidade == null || !avaliados) {
+    return {
+      texto: 'Não foi possível avaliar', frase: true, faixa: 'sem_dados',
+      legenda: 'Nenhum dos ' + total + ' critérios pôde ser verificado com o ' +
+        'que foi enviado. Isto não é uma nota baixa — é ausência de medição. ' +
+        'Envie mais fotos ou preencha as medições para obter um diagnóstico.',
+    };
+  }
+  const legenda = fraseDeCobertura(avaliados, conformes, naoAval, total);
+  if (avaliados < MINIMO_DE_CRITERIOS_PARA_PERCENTUAL) {
+    return { texto: d.classificacao, frase: true, faixa: faixa(d), legenda: legenda };
+  }
+  return { texto: d.indice_conformidade + '%', frase: false,
+           faixa: faixa(d), legenda: legenda };
+}
+
+function faixa(d) {
+  const i = d.indice_conformidade;
+  if (i >= 90) return (d.cobertura != null && d.cobertura < 0.40)
+    ? 'parcial' : 'conforme';       // cobertura baixa rebaixa verde, só isso
+  if (i >= 60) return 'parcial';
+  return 'nao_conforme';
+}
+
+const COR_DA_FAIXA = {
+  conforme: 'var(--ok)', parcial: 'var(--alerta)',
+  nao_conforme: 'var(--erro)', sem_dados: '#94a3b8',
+};
+
 function mostrarResultado(dados) {
   laudoAtual = dados;
-  const cor = dados.indice_conformidade >= 90 ? 'var(--ok)'
-            : dados.indice_conformidade >= 60 ? 'var(--alerta)' : 'var(--erro)';
-  $('resIndice').textContent = dados.indice_conformidade + '%';
+  const cartao = cartaoDoIndice(dados);
+  const cor = COR_DA_FAIXA[cartao.faixa];
+
+  $('resIndice').textContent = cartao.texto;
   $('resIndice').style.color = cor;
-  $('resClasse').textContent = dados.classificacao;
-  $('resClasse').style.color = cor;
+  // Frase não cabe no tamanho de número gigante.
+  $('resIndice').style.fontSize = cartao.frase ? '22px' : '';
+  $('resIndice').style.lineHeight = cartao.frase ? '1.15' : '';
+
+  // A classificação some quando ELA é o destaque — repetir confunde.
+  $('resClasse').textContent = cartao.frase ? cartao.legenda : dados.classificacao;
+  $('resClasse').style.color = cartao.frase ? '#475569' : cor;
+  $('resClasse').style.fontWeight = cartao.frase ? '400' : '';
+  $('resClasse').style.fontSize = cartao.frase ? '13px' : '';
   $('resLocal').textContent = dados.local;
   mostrarTela('telaResultado');
   $('btnEnviar').disabled = false;
@@ -1068,6 +1186,13 @@ $('btnNova').onclick = () => {
 
   // Solta a leitura congelada: a auditoria seguinte não pode começar exibindo
   // a inclinação do local anterior sobre os campos já vazios.
+  // A resposta sobre a luz é daquele local, daquela hora. Não pode vazar
+  // para a auditoria seguinte.
+  lrvMesmaLuz = null;
+  $('perguntaLuz').classList.add('oculto');
+  $('luzResposta').classList.add('oculto');
+  ['luzSim','luzNao'].forEach(id => $(id).classList.remove('ativa'));
+
   if (congelado) descongelar();
   $('avisoSensor').className = 'msg info oculto';
   [0, 1, 2].forEach(i => {

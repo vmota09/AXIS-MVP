@@ -131,3 +131,93 @@ def test_o_bloco_continua_sem_dizer_conforme():
     inicio = html.index("<h2>Análise de imagem</h2>")
     fim = html.index("Detalhamento por critério")
     assert "conforme" not in html[inicio:fim].lower()
+
+
+# ---------------------------------------------------------------------------
+# Cor e destaque do cartão de conformidade
+# ---------------------------------------------------------------------------
+
+def test_cobertura_baixa_nao_promove_vermelho_a_ambar():
+    """O bug que já existiu: a trava de cobertura vinha antes das faixas e
+    devolvia âmbar para QUALQUER cobertura baixa, suavizando um índice ruim.
+    Ela só pode rebaixar verde, nunca melhorar nada."""
+    ruim = report.cor_indice(0, cobertura=0.06)
+    assert ruim == report.CORES_NO_ESCURO["nao_conforme"]
+    assert report.cor_indice(30, cobertura=0.06) == report.CORES_NO_ESCURO["nao_conforme"]
+
+
+def test_cobertura_baixa_rebaixa_verde_para_ambar():
+    assert report.cor_indice(100, cobertura=0.06) == report.CORES_NO_ESCURO["parcial"]
+    assert report.cor_indice(100, cobertura=0.90) == report.CORES_NO_ESCURO["conforme"]
+
+
+def test_sem_indice_a_cor_e_neutra():
+    """Ausência de medição não é status: não pinta de verde nem de vermelho."""
+    assert report.cor_indice(None) == report.CORES_NO_ESCURO["sem_dados"]
+
+
+def test_sem_avaliados_o_destaque_diz_que_nao_avaliou():
+    c = report.destaque_do_indice(
+        {"indice_conformidade": None, "criterios_avaliados": 0,
+         "criterios_conformes": 0, "criterios_nao_avaliados": 17})
+    assert c["texto"] == "Não foi possível avaliar"
+    assert "ausência de medição" in c["legenda"]
+    assert "17 critérios" in c["legenda"]
+    assert not c["repetir"]
+
+
+def test_amostra_pequena_destaca_o_veredito_e_nao_um_numero():
+    """"0 de 1" resolvia a matemática e não comunicava nada.
+
+    Quem lê laudo quer saber em que pé está o lugar, não fazer aritmética.
+    Com amostra pequena o destaque vira o veredito em palavras.
+    """
+    c = report.destaque_do_indice(
+        {"indice_conformidade": 0.0, "criterios_avaliados": 1,
+         "criterios_conformes": 0, "criterios_nao_avaliados": 16,
+         "classificacao": "NÃO CONFORME"})
+    assert c["texto"] == "NÃO CONFORME"
+    assert "%" not in c["texto"]
+    assert "de 1" not in c["texto"]
+    # e a legenda explica o recorte em frase inteira
+    assert "Foi possível avaliar 1 dos 17 critérios" in c["legenda"]
+    assert "não atende à norma" in c["legenda"]
+    assert "outros 16" in c["legenda"]
+    # não repete a classificação embaixo: ela já é o destaque
+    assert not c["repetir"]
+
+
+def test_amostra_pequena_conforme_nao_soa_como_aprovacao_do_local():
+    c = report.destaque_do_indice(
+        {"indice_conformidade": 100.0, "criterios_avaliados": 1,
+         "criterios_conformes": 1, "criterios_nao_avaliados": 16,
+         "classificacao": "CONFORME NO QUE FOI AVALIADO"})
+    assert "e ele está conforme" in c["legenda"]
+    assert "este laudo não afirma nada sobre eles" in c["legenda"]
+
+
+def test_amostra_suficiente_volta_a_porcentagem():
+    c = report.destaque_do_indice(
+        {"indice_conformidade": 62.5, "criterios_avaliados": 8,
+         "criterios_conformes": 5, "criterios_nao_avaliados": 9,
+         "classificacao": "PARCIALMENTE CONFORME"})
+    assert c["texto"] == "62.5%"
+    assert c["repetir"], "com porcentagem, a classificação aparece embaixo"
+    assert "5 atendem à norma e 3 não" in c["legenda"]
+
+
+def test_laudo_sem_dados_nao_imprime_zero_por_cento():
+    import re
+    html = report.gerar_html({
+        "local": "X", "norma": "ABNT NBR 9050:2020",
+        "indice_conformidade": None, "classificacao": "SEM DADOS",
+        "criterios_conformes": 0, "criterios_avaliados": 0,
+        "criterios_nao_avaliados": 17, "cobertura": 0.0,
+        "resultados": [], "plano_acao": [],
+    })
+    # Só o número grande importa aqui: "100%" aparece no CSS o tempo todo.
+    destaque = re.search(r'<div class="n-frase">(.*?)</div>', html, re.S).group(1)
+    assert destaque.strip() == "Não foi possível avaliar"
+    assert "ausência de medição" in html
+    # e a classificação não aparece duplicada no cartão
+    assert '<div class="c">' not in html

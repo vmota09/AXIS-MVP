@@ -97,6 +97,32 @@ NIVEL_SATURADO_BAIXO = 5
 # fotométrica. Ver a análise de ago/2026 no CLAUDE.md.
 LRV_MINIMO_CONFIAVEL = 10.0
 
+# Abaixo de quanta dispersão uma amostra escura é aceita como SUPERFÍCIE, e
+# não como sombra.
+#
+# POR QUE ESTA EXCEÇÃO EXISTE: medida contra as fotos reais do IFC (rodada 01,
+# set/2026). Piso tátil grafite em ambiente interno mede LRV 8,8 e 9,6 — abaixo
+# do piso de 10 — e era recusado como "sombra" nos dois casos mais fáceis do
+# conjunto, onde o contraste real era de 38 e 48 pontos, os dois conformes com
+# folga. A trava estava falhando justamente onde o produto tem que acertar.
+#
+# O discriminador já estava calculado e não era usado: sombra dura sobre uma
+# junta ou borda produz dispersão ALTA (27,9 e 17,0 nas fotos externas da mesma
+# rodada); superfície escura uniforme produz dispersão quase nula (0,7 e 1,1).
+# Um terço do teto de dispersão separa os dois casos com margem larga.
+#
+# O QUE ESTA EXCEÇÃO NÃO RESOLVE: sombra UNIFORME sobre superfície clara
+# também é escura e uniforme. Pixel nenhum separa "piso preto" de "piso claro
+# na sombra" — isso exigiria referência fotométrica na cena (cartão cinza de
+# refletância conhecida), o mesmo problema da escala, na versão fotométrica.
+#
+# Como o sistema NÃO pode decidir isso sozinho, ele não decide: a amostra
+# escura e uniforme produz medida, mas a medida fica PENDENTE DE CONFIRMAÇÃO
+# e não entra no índice até alguém que esteve no local responder se as duas
+# superfícies estavam sob a mesma luz. Uma pergunta, dois casos destravados, e
+# nenhuma suposição virando laudo.
+FRACAO_DISPERSAO_SUPERFICIE_UNICA = 1 / 3
+
 TATIL = "piso_tatil"
 ADJACENTE = "piso_adjacente"
 ROTULO_AMOSTRA = {TATIL: "piso tátil", ADJACENTE: "piso adjacente"}
@@ -109,6 +135,11 @@ def dispersao_maxima() -> float:
     acompanha sozinha.
     """
     return nbr9050.CONTRASTE_LRV.minimo * FRACAO_DISPERSAO_MAX
+
+
+def dispersao_de_superficie_unica() -> float:
+    """Dispersão abaixo da qual a janela pegou uma superfície só."""
+    return round(dispersao_maxima() * FRACAO_DISPERSAO_SUPERFICIE_UNICA, 1)
 
 
 def _caixa(ponto, largura: int, altura: int) -> tuple[int, int, int, int]:
@@ -162,27 +193,48 @@ def _amostrar(imagem, caixa: tuple) -> dict:
     }
 
 
-def _alertas(nome: str, amostra: dict) -> list[str]:
-    """O que há de errado com esta amostra, em linguagem de quem foto grafou."""
+def _alertas(nome: str, amostra: dict) -> tuple[list[str], list[str]]:
+    """O que há de errado com esta amostra, em linguagem de quem fotografou.
+
+    Devolve (bloqueios, ressalvas). **Bloqueio anula a medição** — o critério
+    volta a "não avaliado". **Ressalva acompanha a medição** até o laudo: é
+    dúvida que o auditor precisa resolver olhando o local, não motivo para
+    jogar fora um número que provavelmente está certo.
+    """
     rotulo = ROTULO_AMOSTRA.get(nome, nome)
-    problemas = []
+    bloqueios, ressalvas = [], []
+
     if amostra["fracao_saturada"] > FRACAO_SATURADA_MAX:
-        problemas.append(
+        bloqueios.append(
             f"amostra do {rotulo} está estourada ou no preto em "
             f"{amostra['fracao_saturada']:.0%} dos pixels — refaça a foto sem "
             "sol direto nem sombra dura sobre o piso")
-    if amostra["lrv"] < LRV_MINIMO_CONFIAVEL:
-        problemas.append(
-            f"amostra do {rotulo} está escura demais (LRV "
-            f"{amostra['lrv']:g}) — quase certamente é sombra, não a cor do "
-            "piso. Refaça com as duas superfícies sob a mesma luz")
+
     if amostra["dispersao"] > dispersao_maxima():
-        problemas.append(
+        bloqueios.append(
             f"amostra do {rotulo} varia {amostra['dispersao']:g} pontos dentro "
             f"da própria janela (teto: {dispersao_maxima():g}) — provavelmente "
             "pegou junta, sombra ou dois materiais; toque no meio de uma "
             "superfície só")
-    return problemas
+
+    if amostra["lrv"] < LRV_MINIMO_CONFIAVEL:
+        # Escura E irregular: é borda de sombra. Recusa, como sempre foi.
+        if amostra["dispersao"] > dispersao_de_superficie_unica():
+            bloqueios.append(
+                f"amostra do {rotulo} está escura demais (LRV "
+                f"{amostra['lrv']:g}) e irregular — é sombra caindo sobre o "
+                "piso, não a cor dele. Refaça com as duas superfícies sob a "
+                "mesma luz")
+        # Escura e UNIFORME: pode ser piso escuro (provável) ou sombra
+        # uniforme (possível). O sistema não escolhe — pergunta.
+        else:
+            ressalvas.append(
+                f"amostra do {rotulo} é escura (LRV {amostra['lrv']:g}) e "
+                f"uniforme (varia só {amostra['dispersao']:g} pontos): tem "
+                "cara de superfície escura, não de sombra. Confirme que as "
+                "duas superfícies estavam sob a mesma luz para esta medida "
+                "valer como critério")
+    return bloqueios, ressalvas
 
 
 def _sobrepostas(a: tuple, b: tuple) -> bool:
@@ -190,8 +242,13 @@ def _sobrepostas(a: tuple, b: tuple) -> bool:
     return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
 
 
-def medir(caminho_foto: str | Path, ponto_tatil, ponto_adjacente) -> dict:
+def medir(foto: "str | Path | bytes", ponto_tatil, ponto_adjacente) -> dict:
     """Diferença de LRV entre as duas amostras indicadas na foto.
+
+    `foto` aceita caminho OU os bytes da imagem. Os bytes existem por um
+    motivo de correção, não de conveniência: a medição tem que acontecer sobre
+    a foto ORIGINAL, e o original nunca chega ao disco (RNF05/LGPD). Ver a
+    nota em `app/main.py`, em `_processar_fotos`.
 
     `ponto_tatil` e `ponto_adjacente` são pares (x, y) normalizados de 0 a 1,
     com origem no canto superior esquerdo — o que o navegador entrega ao
@@ -204,9 +261,12 @@ def medir(caminho_foto: str | Path, ponto_tatil, ponto_adjacente) -> dict:
     Levanta exceção só em entrada inválida (ponto fora da imagem, arquivo
     ilegível) — problema de qualidade da foto não é exceção, é resultado.
     """
+    import io
+
     from PIL import Image, ImageOps
 
-    with Image.open(caminho_foto) as arquivo:
+    fonte = io.BytesIO(foto) if isinstance(foto, (bytes, bytearray)) else foto
+    with Image.open(fonte) as arquivo:
         # Endireita pela EXIF antes de qualquer coisa: o navegador exibe a foto
         # já girada, então o toque do auditor está nas coordenadas da imagem em
         # pé. Amostrar o buffer deitado mediria o lugar errado, em silêncio.
@@ -219,12 +279,14 @@ def medir(caminho_foto: str | Path, ponto_tatil, ponto_adjacente) -> dict:
     amostras = {TATIL: _amostrar(imagem, caixa_t),
                 ADJACENTE: _amostrar(imagem, caixa_a)}
 
-    alertas = []
+    alertas, ressalvas = [], []
     if _sobrepostas(caixa_t, caixa_a):
         alertas.append("os dois toques caíram quase no mesmo ponto — toque no "
                        "piso tátil e depois no piso ao lado dele")
     for nome, amostra in amostras.items():
-        alertas.extend(_alertas(nome, amostra))
+        bloqueios_da_amostra, ressalvas_da_amostra = _alertas(nome, amostra)
+        alertas.extend(bloqueios_da_amostra)
+        ressalvas.extend(ressalvas_da_amostra)
 
     valor = round(abs(amostras[TATIL]["lrv"] - amostras[ADJACENTE]["lrv"]), 1)
     # A dispersão das amostras é o piso da incerteza desta leitura: se cada
@@ -243,6 +305,11 @@ def medir(caminho_foto: str | Path, ponto_tatil, ponto_adjacente) -> dict:
         "no_limiar": abs(valor - nbr9050.CONTRASTE_LRV.minimo) <= incerteza,
         "confiavel": not alertas,
         "alertas": alertas,
+        "ressalvas": ressalvas,
+        # Medida boa, mas que depende de um fato que só quem esteve no local
+        # conhece. Enquanto não confirmada, NÃO alimenta o índice — ver
+        # `app/main.py`. Sem isto, sombra uniforme viraria contraste inflado.
+        "exige_confirmacao_de_luz": bool(ressalvas),
         "origem": ("colorimetria determinística sobre a foto "
                    "(sRGB → luminância ITU-R BT.709), amostras indicadas "
                    "pelo auditor"),
@@ -253,8 +320,11 @@ def medir(caminho_foto: str | Path, ponto_tatil, ponto_adjacente) -> dict:
     }
 
 
-def das_medicoes(medicoes: dict, caminhos: list) -> dict | None:
+def das_medicoes(medicoes: dict, fontes: list) -> dict | None:
     """Extrai o pedido de LRV do payload e mede. `None` se não houver pedido.
+
+    `fontes` é a lista de fotos na ordem em que foram enviadas — caminhos ou
+    bytes. Preferir bytes do original; ver `medir`.
 
     Formato esperado em `medicoes["lrv_amostras"]`:
         {"foto": 1, "tatil": [0.42, 0.61], "adjacente": [0.70, 0.55]}
@@ -269,6 +339,11 @@ def das_medicoes(medicoes: dict, caminhos: list) -> dict | None:
 
     try:
         indice = int(pedido.get("foto", 0))
-        return medir(caminhos[indice], pedido["tatil"], pedido["adjacente"])
+        # Índice negativo é aceito por lista em Python e daria a volta: `-1`
+        # mediria a ÚLTIMA foto enquanto o laudo diria que mediu a primeira.
+        # Atribuição errada em silêncio é pior que recusa — regra nº3.
+        if indice < 0:
+            return None
+        return medir(fontes[indice], pedido["tatil"], pedido["adjacente"])
     except (KeyError, IndexError, TypeError, ValueError, OSError):
         return None

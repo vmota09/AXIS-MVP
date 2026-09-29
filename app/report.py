@@ -47,6 +47,9 @@ CORES_NO_ESCURO = {
     "conforme": "#4ade80",
     "parcial": AMBAR,
     "nao_conforme": "#f87171",
+    # Cinza para "não deu para medir". Não é bom nem ruim — é ausência de
+    # informação, e pintar ausência com cor de status é mentir de leve.
+    "sem_dados": "#94a3b8",
 }
 ROTULOS = {
     "conforme": "Conforme",
@@ -65,6 +68,25 @@ SEVERIDADE_COR = {
 SIMBOLO = BASE / "static" / "icons" / "axis-symbol-black.png"
 ALTURA_SIMBOLO = 96
 _simbolo_cache = None
+
+
+def esc(valor) -> str:
+    """Texto do usuário pronto para entrar no HTML do laudo.
+
+    POR QUE ISTO EXISTE: o laudo é montado por interpolação de string, e tudo
+    que o auditor digita — nome do local, nome do responsável, número da ART —
+    ia direto para dentro do HTML. Um local chamado
+    `<script>alert(1)</script>` virava script executável num documento que
+    circula por e-mail e WhatsApp, e um `<b>CAU 12345</b>` virava um registro
+    profissional em negrito que ninguém validou.
+
+    Não é paranoia de segurança apenas: é integridade do documento. Laudo em
+    que o conteúdo digitado pode alterar a forma não é laudo.
+
+    `None` vira string vazia, nunca a palavra "None".
+    """
+    from html import escape
+    return escape("" if valor is None else str(valor), quote=True)
 
 
 def simbolo_embutido() -> str:
@@ -106,23 +128,125 @@ def ref_norma(item: str) -> str:
     return item if item.upper().startswith("NBR") else f"NBR 9050 · {item}"
 
 
-def cor_indice(indice: float) -> str:
-    """Cor do índice no cartão de conformidade — verde/âmbar/vermelho.
+def cor_indice(indice: float | None, cobertura: float | None = None) -> str:
+    """Cor do índice no cartão de conformidade.
 
-    As faixas são as mesmas de sempre; mudaram só os hexes, porque o cartão
-    passou a ter fundo grafite e as cores escuras antigas sumiam nele.
+    A ORDEM DAS REGRAS AQUI JÁ ESTEVE ERRADA — não inverter de novo. A trava
+    de cobertura vinha ANTES das faixas e devolvia âmbar para qualquer
+    cobertura baixa, inclusive para um índice 0. O efeito era o oposto do
+    pretendido: em vez de impedir verde indevido, ela PROMOVIA vermelho a
+    âmbar e suavizava um resultado ruim.
+
+    A regra correta tem um sentido só: cobertura baixa pode REBAIXAR verde
+    para âmbar, nunca melhorar nada. Quem olha o laudo de longe lê a cor antes
+    do número, e um resultado ruim não pode parecer morno.
     """
+    if indice is None:
+        return CORES_NO_ESCURO["sem_dados"]
+
     if indice >= 90:
-        return CORES_NO_ESCURO["conforme"]
-    if indice >= 60:
+        cor = CORES_NO_ESCURO["conforme"]
+    elif indice >= 60:
+        cor = CORES_NO_ESCURO["parcial"]
+    else:
+        cor = CORES_NO_ESCURO["nao_conforme"]
+
+    # Só rebaixa, e só o verde.
+    if cor == CORES_NO_ESCURO["conforme"] and cobertura is not None \
+            and cobertura < 0.40:
         return CORES_NO_ESCURO["parcial"]
-    return CORES_NO_ESCURO["nao_conforme"]
+    return cor
 
 
-# O que cada flag do VLM significa em português de laudo, e o que a NORMA
-# espera dali. Presença NÃO é conformidade: um corrimão existir não diz nada
-# sobre diâmetro, altura ou prolongamento — por isso este bloco é indicação
-# para o profissional, e nunca entra no índice. Ver regras nº4 e nº5.
+# Abaixo de quantos critérios avaliados o laudo para de mostrar porcentagem.
+#
+# POR QUE: com um critério avaliado o índice só pode dar 0% ou 100%. Número
+# desses no topo aparenta uma precisão que a amostra não tem, e soa como nota
+# do prédio. Mas trocar por uma fração ("0 de 1") só troca um enigma por
+# outro — quem lê laudo não quer aritmética, quer saber em que pé está o
+# lugar. Com amostra pequena, o destaque passa a ser o VEREDITO em palavras,
+# e a explicação vem em frase inteira embaixo.
+MINIMO_DE_CRITERIOS_PARA_PERCENTUAL = 3
+
+
+def _frase_de_cobertura(avaliados: int, conformes: int, nao_avaliados: int,
+                        total: int) -> str:
+    """Explica em português o que foi e o que não foi olhado.
+
+    Frase inteira, não sigla nem fração: este texto é a diferença entre o
+    leitor entender o laudo e achar que o prédio tirou nota zero.
+    """
+    reprovados = avaliados - conformes
+
+    if avaliados == 1:
+        veredito = ("e ele está conforme" if conformes
+                    else "e ele não atende à norma")
+        inicio = f"Foi possível avaliar 1 dos {total} critérios, {veredito}."
+    else:
+        if not conformes:
+            veredito = "nenhum deles atende à norma"
+        elif not reprovados:
+            veredito = "todos atendem à norma"
+        else:
+            veredito = f"{conformes} atendem à norma e {reprovados} não"
+        inicio = (f"Foi possível avaliar {avaliados} dos {total} critérios, "
+                  f"e {veredito}.")
+
+    if not nao_avaliados:
+        return inicio
+    plural = "critérios ficaram" if nao_avaliados != 1 else "critério ficou"
+    return (f"{inicio} Os outros {nao_avaliados} {plural} sem avaliação — "
+            f"este laudo não afirma nada sobre eles.")
+
+
+def destaque_do_indice(auditoria: dict) -> dict:
+    """Como preencher o cartão de conformidade, em três casos.
+
+    Devolve `texto` (o destaque), `classe` (tamanho do destaque), `repetir`
+    (se a classificação deve aparecer de novo embaixo) e `legenda`.
+
+    A regra é uma só: **o destaque tem que ser a coisa mais verdadeira que dá
+    para dizer com o que foi medido.** Com amostra grande, isso é a
+    porcentagem. Com amostra pequena, é o veredito. Sem amostra, é dizer que
+    não há veredito.
+    """
+    indice = auditoria.get("indice_conformidade")
+    avaliados = auditoria.get("criterios_avaliados", 0)
+    conformes = auditoria.get("criterios_conformes", 0)
+    nao_avaliados = auditoria.get("criterios_nao_avaliados", 0)
+    total = avaliados + nao_avaliados
+
+    if indice is None or not avaliados:
+        return {
+            "texto": "Não foi possível avaliar",
+            "classe": "n-frase",
+            "repetir": False,
+            "legenda": (f"Nenhum dos {total} critérios pôde ser verificado com "
+                        "o que foi enviado. Isto não é uma nota baixa — é "
+                        "ausência de medição. Envie mais fotos ou preencha as "
+                        "medições para obter um diagnóstico."),
+        }
+
+    legenda = _frase_de_cobertura(avaliados, conformes, nao_avaliados, total)
+
+    if avaliados < MINIMO_DE_CRITERIOS_PARA_PERCENTUAL:
+        # Veredito em palavras: é o que a amostra sustenta. A classificação
+        # não se repete embaixo porque ela JÁ É o destaque.
+        return {
+            "texto": auditoria.get("classificacao", ""),
+            "classe": "n-frase",
+            "repetir": False,
+            "legenda": legenda,
+        }
+
+    return {
+        "texto": f"{indice:g}%",
+        "classe": "n",
+        "repetir": True,
+        "legenda": legenda,
+    }
+
+
 VISAO_ROTULOS = {
     "tem_rampa": "Rampa de acesso",
     "tem_degrau_entrada": "Degrau ou soleira na entrada",
@@ -251,6 +375,10 @@ def bloco_medidas_da_imagem(medidas: list | None) -> str:
 
         alertas = "".join(
             f'<div class="mi-alerta">{a}</div>' for a in (m.get("alertas") or []))
+        # Ressalva não anula a medida — acompanha ela. É dúvida que só quem
+        # esteve no local resolve, e some do laudo se não for impressa aqui.
+        alertas += "".join(
+            f'<div class="mi-alerta">{r}</div>' for r in (m.get("ressalvas") or []))
 
         if not usada:
             destino = ('<div class="mi-alerta"><b>O critério VIS01 ficou como '
@@ -336,7 +464,7 @@ def gerar_html(auditoria: dict) -> str:
         linhas.append(f"""
         <tr class="{r['status']}">
           <td class="cod">{r['codigo']}</td>
-          <td>{r['descricao']}<div class="item">{ref_norma(r['item_norma'])}</div></td>
+          <td>{esc(r['descricao'])}<div class="item">{ref_norma(r['item_norma'])}</div></td>
           <td class="num">{valor_txt}</td>
           <td class="num lim">{r['limite']}</td>
           <td><span class="badge" style="background:{CORES[r['status']]}">
@@ -352,7 +480,7 @@ def gerar_html(auditoria: dict) -> str:
               {SEVERIDADE_ROTULO[i['severidade']]}</span>
             <span class="ref">{i['codigo']} · {ref_norma(i['item_norma'])}</span>
           </div>
-          <div class="acao-motivo">{i['motivo']}</div>
+          <div class="acao-motivo">{esc(i['motivo'])}</div>
           <div class="acao-texto">{i['acao'] or 'Adequar ao parâmetro normativo.'}</div>
         </div>""" for i in a["plano_acao"])
     else:
@@ -375,12 +503,12 @@ def gerar_html(auditoria: dict) -> str:
 <div class="rt">
   <h3>Responsabilidade técnica</h3>
   <div class="rt-dados">
-    <div><b>Profissional</b>{rt['nome']}</div>
-    <div><b>{rt['conselho']}</b><span class="rt-num">{rt['registro']}</span></div>
-    <div><b>{rt['documento']}</b><span class="rt-num">{rt['numero_documento']}</span></div>
+    <div><b>Profissional</b>{esc(rt['nome'])}</div>
+    <div><b>{esc(rt['conselho'])}</b><span class="rt-num">{esc(rt['registro'])}</span></div>
+    <div><b>{esc(rt['documento'])}</b><span class="rt-num">{esc(rt['numero_documento'])}</span></div>
   </div>
-  <div class="rt-assina">Assinatura do responsável técnico · {rt['nome']} ·
-  {rt['conselho']} {rt['registro']}</div>
+  <div class="rt-assina">Assinatura do responsável técnico · {esc(rt['nome'])} ·
+  {esc(rt['conselho'])} {esc(rt['registro'])}</div>
 </div>"""
     else:
         pendentes = rt.get("pendencias") or ["todos os dados do responsável técnico"]
@@ -393,6 +521,23 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
     visao = bloco_visao(a.get("deteccao_visual"))
     medimg = bloco_medidas_da_imagem(a.get("medidas_da_imagem"))
     registro = bloco_fotos(a.get("fotos"))
+
+    # Cobertura ao lado do índice. Sem isto, "100%" é lido como "o prédio
+    # está 100% acessível", quando significa "dos critérios que consegui
+    # avaliar, todos passaram" — que pode ser um de dezessete.
+    cartao = destaque_do_indice(a)
+    classificacao_html = (f'<div class="c">{a["classificacao"]}</div>'
+                          if cartao["repetir"] else "")
+    cobertura = a.get("cobertura")
+    if cobertura is None:
+        cobertura_html = ""
+    else:
+        minimo = a.get("cobertura_minima_para_conforme", 0.40)
+        aviso = ("" if cobertura >= minimo else
+                 " — abaixo do mínimo para este laudo declarar conformidade")
+        cobertura_html = (f'<div class="d cob">Cobertura da auditoria: '
+                          f'{cobertura:.0%} do que o sistema sabe verificar'
+                          f'{aviso}</div>')
 
     simbolo = simbolo_embutido()
     marca = (f'<img class="simbolo" src="{simbolo}" alt="">' if simbolo else "")
@@ -446,9 +591,15 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
   .score {{ background:{GRAFITE}; border-radius:10px; padding:18px 16px;
             margin:18px 0 22px; text-align:center; }}
   .score .n {{ font-family:{MONO}; font-size:42pt; font-weight:700;
-               color:{cor_indice(indice)}; line-height:1;
+               color:{cor_indice(indice, a.get('cobertura'))}; line-height:1;
                letter-spacing:-1px; }}
-  .score .c {{ font-size:11pt; font-weight:700; color:{cor_indice(indice)};
+  /* Destaque em palavras, para quando a amostra não sustenta porcentagem.
+     Menor que o número, porque é frase — mas ainda é a primeira coisa que se
+     lê no cartão. */
+  .score .n-frase {{ font-size:22pt; font-weight:700; letter-spacing:-.4pt;
+                     color:{cor_indice(indice, a.get('cobertura'))};
+                     line-height:1.15; padding:2px 0 4px; }}
+  .score .c {{ font-size:11pt; font-weight:700; color:{cor_indice(indice, a.get('cobertura'))};
                margin-top:6px; letter-spacing:1.5px; text-transform:uppercase; }}
   .score .d {{ font-size:8.5pt; color:{CINZA_CLARO}; margin-top:7px; }}
 
@@ -489,6 +640,8 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
          color:#15803d; font-weight:600; }}
   .aviso {{ background:#fffbeb; border-left:4px solid {AMBAR}; padding:10px 12px;
             font-size:8.5pt; margin-top:22px; color:#78350f; }}
+  .score .cob {{ margin-top:6px; padding-top:6px;
+                 border-top:1px solid rgba(255,255,255,.18); }}
   .rt {{ margin-top:22px; border:1px solid #cbd5e1; padding:12px 14px; }}
   .rt h3 {{ margin:0 0 8px; font-size:9pt; text-transform:uppercase;
             letter-spacing:.6px; color:{CINZA}; }}
@@ -567,17 +720,17 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 </header>
 
 <div class="meta">
-  <div><b>Local auditado</b>{a['local']}</div>
+  <div><b>Local auditado</b>{esc(a['local'])}</div>
   <div><b>Data</b>{data}</div>
-  <div><b>Responsável</b>{a.get('auditor') or 'Não informado'}</div>
+  <div><b>Responsável</b>{esc(a.get('auditor') or 'Não informado')}</div>
   <div><b>Norma de referência</b>{a['norma']}</div>
 </div>
 
 <div class="score">
-  <div class="n">{indice:g}%</div>
-  <div class="c">{a['classificacao']}</div>
-  <div class="d">{a['criterios_conformes']} de {a['criterios_avaliados']} critérios
-    avaliados estão conformes · {a['criterios_nao_avaliados']} critérios não avaliados</div>
+  <div class="{cartao['classe']}">{cartao['texto']}</div>
+  {classificacao_html}
+  <div class="d">{cartao['legenda']}</div>
+  {cobertura_html}
 </div>
 
 <h2>Plano de ação priorizado</h2>

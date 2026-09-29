@@ -1,0 +1,13 @@
+﻿arquivo;tem_rampa;tem_degrau_entrada;tem_corrimao;tem_piso_tatil_alerta;tem_piso_tatil_direcional;tem_sia;obstaculos_na_calcada;macaneta_tipo
+piso-01.jpeg;0;0;0;1;1;0;0;
+piso-02.jpeg;0;0;0;1;1;0;0;
+piso-03.jpeg;0;0;0;1;1;0;0;
+piso-04.jpeg;0;1;0;1;1;0;0;
+piso-05.jpeg;0;0;0;0;0;0;0;
+piso-06.jpeg;0;0;0;1;1;1;0;
+piso-07.jpeg;0;0;0;0;1;0;0;
+piso-08.jpeg;0;0;0;0;1;0;0;
+piso-09.jpeg;0;0;0;0;1;0;0;
+fachada-01.jpeg;0;;0;0;0;0;0;
+fachada-02.jpeg;0;;0;0;0;0;;
+fachada-03.jpeg;1;;1;0;0;0;;

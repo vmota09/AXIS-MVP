@@ -16,7 +16,18 @@
       "Bash(venv_py/bin/python -m pip install --upgrade pip --quiet)",
       "Bash(venv_py/bin/python -m pip install -r requirements.txt --quiet)",
       "Bash(venv_py/bin/python --version)",
-      "Bash(venv_py/bin/python -m pytest)"
+      "Bash(venv_py/bin/python -m pytest)",
+      "Bash(python3 -c \"import cv2; print\\('cv2', cv2.__version__, cv2.data.haarcascades\\)\")",
+      "Bash(venv_py/bin/python -c \"import sys; print\\(sys.version\\)\")",
+      "Bash(venv_py/bin/python -c \"import cv2; print\\(cv2.__version__\\)\")",
+      "Bash(venv_py/bin/pip list *)",
+      "Bash(venv_py/bin/pip install *)",
+      "Bash(venv_py/bin/python -c ' *)",
+      "Bash(venv_py/bin/python -c 'import cv2;print\\(cv2.data.haarcascades\\)')",
+      "Bash(head -25 \"$\\(venv_py/bin/python -c 'import cv2;print\\(cv2.data.haarcascades\\)'\\)haarcascade_frontalface_default.xml\")",
+      "Bash(venv_py/bin/python -m pytest -q)",
+      "Bash(venv_py/bin/python -m pytest tests/test_anonimizar.py -q)",
+      "Bash(venv_py/bin/python -)"
     ]
   }
 }

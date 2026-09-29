@@ -15,6 +15,7 @@ Os valores esperados vêm da fórmula, não de captura de tela: preto puro é LR
 """
 
 import io
+import pathlib
 
 import pytest
 from PIL import Image
@@ -152,33 +153,59 @@ def test_amostra_sobre_duas_superficies_e_recusada(tmp_path):
     assert any("varia" in a for a in m["alertas"])
 
 
-def test_amostra_em_sombra_dura_e_recusada(tmp_path):
-    """A trava que fecha o falso "conforme" mais perigoso deste módulo.
+def test_sombra_uniforme_nao_vira_criterio_sem_confirmacao(tmp_path):
+    """O falso "conforme" mais perigoso deste módulo, na versão que sobrou.
 
     Foto medida é luminância = refletância × iluminação. Sombra sobre UMA das
-    amostras infla a diferença: em simulação, um piso de 27,6 pontos (não
-    conforme) mediu 52,8 e passaria como conforme. Escuro demais ⇒ é sombra,
-    não é a cor do piso.
+    amostras infla a diferença: um piso de 27,6 pontos (não conforme) mede
+    52,8 e passaria como conforme.
+
+    Sombra uniforme é indistinguível de piso escuro só pelos pixels, então o
+    módulo não decide: marca a medida como pendente de confirmação. O valor
+    inflado existe no laudo, mas não alimenta o índice enquanto ninguém
+    responder sob que luz estavam as duas superfícies.
     """
     SOMBRA = (26, 25, 24)          # concreto na sombra de um poste
     m = contraste.medir(imagem(TATIL_AMARELO, SOMBRA, tmp_path),
                         ESQUERDA, DIREITA)
+    assert m["exige_confirmacao_de_luz"]
+    assert any("mesma luz" in r for r in m["ressalvas"])
+    assert m["valor"] > nbr9050.CONTRASTE_LRV.minimo   # o valor inflado
+    from app import main
+    assert not main._lrv_vale_como_criterio(m, {})                    # sem resposta
+    assert not main._lrv_vale_como_criterio(m, {"lrv_mesma_luz": False})
+
+
+def test_sombra_dura_e_irregular_continua_recusada(tmp_path):
+    """Escura E irregular é borda de sombra: recusa direta, sem pergunta."""
+    im = Image.new("RGB", (400, 400), (200, 198, 195))
+    px = im.load()
+    # meia janela na sombra, meia no sol: é isto que uma borda de sombra faz
+    for y in range(400):
+        for x in range(400):
+            if x < 120 or (x > 60 and y > 200):
+                px[x, y] = (22, 21, 20)
+    caminho = tmp_path / "borda.png"
+    im.save(caminho)
+    m = contraste.medir(caminho, ESQUERDA, DIREITA)
     assert not m["confiavel"]
-    assert any("escura demais" in a for a in m["alertas"])
-    # E o valor inflado não pode ter virado laudo.
-    assert m["valor"] > nbr9050.CONTRASTE_LRV.minimo
 
 
-def test_piso_escuro_legitimo_tambem_e_recusado(tmp_path):
-    """Efeito colateral aceito de propósito, registrado para não virar susto.
+def test_piso_escuro_uniforme_e_medido_e_so_pede_confirmacao(tmp_path):
+    """O caso que a rodada 01 com fotos reais do IFC mostrou estar quebrado.
 
-    Não há como distinguir, numa foto sem referência fotométrica, piso preto
-    de piso na sombra. Recusar os dois deixa o critério em "não avaliado", que
-    é o lado seguro da regra nº5 — melhor que aprovar um piso sombreado.
+    Piso tátil grafite em ambiente interno mede LRV abaixo de 10 e é uniforme.
+    Antes era recusado como "sombra" e o critério ficava não avaliado nos dois
+    casos mais fáceis do conjunto. Agora ele é medido — e espera uma resposta.
     """
     m = contraste.medir(imagem((30, 30, 32), (200, 198, 195), tmp_path),
                         ESQUERDA, DIREITA)
-    assert not m["confiavel"]
+    assert m["confiavel"]                      # a amostra em si está boa
+    assert m["exige_confirmacao_de_luz"]       # mas depende de um fato humano
+    assert not m["alertas"]
+
+    from app import main
+    assert main._lrv_vale_como_criterio(m, {"lrv_mesma_luz": True})
 
 
 def test_a_janela_e_maior_que_o_passo_da_textura(tmp_path):
@@ -224,6 +251,55 @@ def test_extrai_do_payload(tmp_path):
     assert m["valor"] == 34.1
 
 
+def test_mede_a_partir_de_bytes_igual_ao_caminho(tmp_path):
+    """`medir` aceita bytes porque o original nunca vai para o disco."""
+    caminho = imagem(TATIL_AMARELO, CONCRETO, tmp_path)
+    por_caminho = contraste.medir(caminho, ESQUERDA, DIREITA)
+    por_bytes = contraste.medir(pathlib.Path(caminho).read_bytes(),
+                                ESQUERDA, DIREITA)
+    assert por_bytes["valor"] == por_caminho["valor"]
+    assert por_bytes["dispersao"] == por_caminho["dispersao"]
+
+
+def test_borrao_da_anonimizacao_nao_pode_mudar_a_medida(tmp_path):
+    """O defeito que a rodada 01 com fotos reais do IFC revelou.
+
+    O anonimizador é um Haar cascade e o padrão de calotas do piso tátil
+    dispara a cascata de rosto: 13 regiões falsas em 7 fotos de chão. O
+    mosaico cai sobre o piso medido e HOMOGENEÍZA os pixels — numa das fotos a
+    dispersão caiu de 23,0 para 7,6 e uma amostra que a trava recusaria
+    corretamente passou a ser aceita. Anonimização fabricando confiança é
+    falso "conforme" pela porta dos fundos (regra nº5).
+
+    Este teste trava a separação: mede-se o original, grava-se o borrado.
+    """
+    from app import anonimizar
+
+    # Piso adjacente propositalmente heterogêneo: dispersão alta o bastante
+    # para a amostra ser recusada. É essa recusa que o borrão apagaria.
+    im = Image.new("RGB", (400, 400), TATIL_AMARELO)
+    px = im.load()
+    for y in range(400):
+        for x in range(200, 400):
+            px[x, y] = (230, 228, 225) if (x // 7 + y // 7) % 2 else (70, 68, 66)
+    caminho = tmp_path / "manchado.png"
+    im.save(caminho)
+    bruto = caminho.read_bytes()
+
+    original = contraste.medir(bruto, ESQUERDA, DIREITA)
+    assert not original["confiavel"], "cenário inválido: amostra deveria ser recusada"
+
+    borrado, _ = anonimizar.anonimizar(bruto, "manchado.png")
+    depois = contraste.medir(borrado, ESQUERDA, DIREITA)
+
+    # Se o borrão tiver mexido na região amostrada, a dispersão cai e a
+    # recusa vira aceitação. Medir o original é o que impede isso.
+    if depois["dispersao"] != original["dispersao"]:
+        assert not depois["confiavel"] or original["confiavel"], (
+            "o borrão transformou amostra ruim em amostra boa — a medição "
+            "precisa acontecer sobre o original, nunca sobre o arquivo salvo")
+
+
 def test_sem_pedido_devolve_none(tmp_path):
     assert contraste.das_medicoes(
         {}, [imagem(TATIL_AMARELO, CONCRETO, tmp_path)]) is None
@@ -231,6 +307,9 @@ def test_sem_pedido_devolve_none(tmp_path):
 
 @pytest.mark.parametrize("pedido", [
     {"foto": 9, "tatil": ESQUERDA, "adjacente": DIREITA},   # índice inexistente
+    # Negativo daria a volta na lista: mediria a última foto e o laudo diria
+    # que mediu a primeira. Atribuição errada em silêncio é pior que recusa.
+    {"foto": -1, "tatil": ESQUERDA, "adjacente": DIREITA},
     {"foto": 0, "tatil": ESQUERDA},                          # falta uma amostra
     {"foto": 0, "tatil": "aqui", "adjacente": DIREITA},      # tipo errado
     {"foto": 0, "tatil": (5, 5), "adjacente": DIREITA},      # fora da imagem

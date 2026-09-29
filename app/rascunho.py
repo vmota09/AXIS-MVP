@@ -68,8 +68,13 @@ def resumir(medicoes_da_imagem: dict, deteccao: dict | None,
     auditor refazer a foto agora, não depois).
     """
     avisos = []
-    if medida_lrv and not medida_lrv.get("confiavel"):
-        avisos.extend(medida_lrv.get("alertas") or [])
+    if medida_lrv:
+        # Bloqueio só aparece quando de fato bloqueou; ressalva aparece
+        # sempre, porque é ela que o auditor tem que resolver ainda no local —
+        # depois de sair, ninguém confere mais sob que luz estava o piso.
+        if not medida_lrv.get("confiavel"):
+            avisos.extend(medida_lrv.get("alertas") or [])
+        avisos.extend(medida_lrv.get("ressalvas") or [])
     if deteccao:
         if deteccao.get("confianca") == "baixa":
             avisos.append("a leitura das fotos ficou com confiança baixa — "
@@ -87,4 +92,8 @@ def resumir(medicoes_da_imagem: dict, deteccao: dict | None,
         },
         "indicado_pela_foto": deteccao or {},
         "avisos": avisos,
+        # A tela usa isto para mostrar a pergunta de uma linha que destrava a
+        # medida de contraste. Sem resposta, o critério fica não avaliado.
+        "confirmar_mesma_luz": bool(
+            medida_lrv and medida_lrv.get("exige_confirmacao_de_luz")),
     }

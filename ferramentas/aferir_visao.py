@@ -34,6 +34,7 @@ produto, que um de 80% que erra para o lado cauteloso.
 
 import argparse
 import csv
+import os
 import sys
 import time
 from pathlib import Path
@@ -124,7 +125,7 @@ def comando_rodar(args) -> int:
         return 1
 
     gabarito = ler_gabarito(args.gabarito) if args.gabarito else {}
-    linhas, falhas = [], 0
+    linhas, falhas, motivos = [], 0, []
 
     for i, foto in enumerate(fotos, 1):
         print(f"[{i}/{len(fotos)}] {foto.name}", flush=True)
@@ -143,17 +144,35 @@ def comando_rodar(args) -> int:
         if "erro" in resultado:
             print(f"    erro: {resultado['erro']}", file=sys.stderr)
             falhas += 1
+            motivos.append(resultado["erro"])
             continue
 
         linhas.append({"arquivo": foto.name, **resultado})
         time.sleep(args.intervalo)   # free tier tem limite por minuto
 
     if not linhas:
-        print("Nenhuma foto analisada com sucesso.", file=sys.stderr)
+        print("\nNenhuma foto analisada com sucesso.", file=sys.stderr)
+        # 503/429 em todas as fotos é sobrecarga do lado do modelo, não erro de
+        # configuração. Dizer isso evita a caçada errada — foi o que aconteceu
+        # na primeira tentativa de rodar a bancada.
+        if any("503" in m or "429" in m or "UNAVAILABLE" in m for m in motivos):
+            print("\nO modelo respondeu 'sobrecarregado' em todas as tentativas.\n"
+                  "Isso é temporário e do lado do Google — a chave e o modelo\n"
+                  "estão certos, senão o erro seria 401 ou 404.\n\n"
+                  "Espere alguns minutos e rode de novo. Se persistir por horas,\n"
+                  "tente em outro horário: o free tier é o primeiro a ser\n"
+                  "cortado quando a demanda sobe.", file=sys.stderr)
         return 1
 
     _salvar_previsoes(args.saida, linhas)
     print(f"\n{args.saida} gravado — {len(linhas)} fotos, {falhas} falhas.")
+    if falhas:
+        # Rodada parcial ainda mede alguma coisa, mas a taxa sai sobre menos
+        # fotos do que você acha. Dizer em voz alta evita comparar duas
+        # rodadas com denominadores diferentes sem perceber.
+        print(f"ATENÇÃO: {falhas} foto(s) não foram analisadas. As taxas "
+              f"abaixo são sobre as {len(linhas)} que passaram, não sobre o "
+              f"conjunto inteiro.", file=sys.stderr)
 
     if gabarito:
         _relatorio(linhas, gabarito)
@@ -232,6 +251,69 @@ def _relatorio(linhas: list[dict], gabarito: dict[str, dict]) -> None:
             if confiancas.count(n)))
 
 
+# ---------------------------------------------------------------------------
+# comando: modelos
+# ---------------------------------------------------------------------------
+
+def comando_modelos(args) -> int:
+    """Lista os modelos que ESTA chave alcança, e quais servem ao AXIS.
+
+    Existe porque "modelo sobrecarregado" e "modelo que não existe mais" dão
+    erros diferentes mas a mesma sensação de que nada funciona. Com a lista na
+    mão dá para trocar `AXIS_VLM_MODELO` no `.env` sem chutar nome.
+    """
+    import json as _json
+    import urllib.error
+    import urllib.request
+
+    chave = config.chave_gemini()
+    if not chave:
+        print("GEMINI_API_KEY não configurada.", file=sys.stderr)
+        return 1
+
+    # Chave no cabeçalho, nunca na URL: URL vai para log de servidor e
+    # histórico de shell.
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        headers={"x-goog-api-key": chave})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            dados = _json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        print(f"HTTP {e.code}: {e.read().decode()[:300]}", file=sys.stderr)
+        return 1
+    except Exception as e:  # noqa: BLE001
+        print(f"{type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+
+    uteis = []
+    for m in dados.get("models", []):
+        if "generateContent" not in (m.get("supportedGenerationMethods") or []):
+            continue
+        nome = m.get("name", "").removeprefix("models/")
+        uteis.append((nome, m.get("displayName", "")))
+
+    if not uteis:
+        print("A chave funciona, mas nenhum modelo aceita generateContent.")
+        return 1
+
+    atual = os.getenv("AXIS_VLM_MODELO", vision.MODELO)
+    print(f"Modelos que esta chave alcança ({len(uteis)}):\n")
+    for nome, rotulo in sorted(uteis):
+        marca = "  <- em uso" if nome == atual else ""
+        print(f"  {nome:<45} {rotulo}{marca}")
+
+    print("\nPara trocar, edite o .env:\n    AXIS_VLM_MODELO=nome-do-modelo")
+    print("\nATENÇÃO: o modelo precisa respeitar `responseSchema` — é o que "
+          "impede\no modelo de inventar número (regra nº4 do CLAUDE.md). "
+          "Depois de trocar,\nrode a bancada e confira que as respostas "
+          "continuam vindo no esquema.")
+    if atual not in dict(uteis):
+        print(f"\nO modelo configurado ({atual}) NÃO está nesta lista — é "
+              f"provavelmente\npor isso que as chamadas falham.")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         description="Mede a acurácia da camada de visão contra gabarito humano.")
@@ -249,6 +331,9 @@ def main() -> int:
     r.add_argument("--intervalo", type=float, default=1.0,
                    help="segundos entre chamadas (free tier tem limite/minuto)")
     r.set_defaults(func=comando_rodar)
+
+    m = sub.add_parser("modelos", help="lista os modelos que a sua chave alcança")
+    m.set_defaults(func=comando_modelos)
 
     args = p.parse_args()
     return args.func(args)

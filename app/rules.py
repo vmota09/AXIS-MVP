@@ -270,6 +270,25 @@ def auditar(medicoes: dict) -> dict:
     return _consolidar(resultados, medicoes)
 
 
+# Cobertura mínima para o laudo se atrever a dizer "CONFORME".
+#
+# POR QUE ISTO EXISTE: sem esta trava, uma auditoria que avaliou UM critério de
+# dezessete e o encontrou conforme sai com "100% — CONFORME". Aconteceu de
+# verdade na rodada 01 com fotos reais (set/2026): um laudo de piso tátil
+# declarou 100% conforme com 1 de 17 critérios avaliados. O número não estava
+# errado — o índice sempre foi "dos critérios avaliados" — mas a palavra
+# CONFORME ao lado dele é lida como "este local está acessível", e isso é o
+# falso "conforme" da regra nº5, produzido por omissão em vez de por erro.
+#
+# O peso, e não a contagem: avaliar cinco critérios de severidade baixa não
+# cobre uma edificação; um crítico e dois altos cobrem mais. A fração é do
+# peso avaliado sobre o peso de tudo que o motor sabe verificar.
+#
+# 40% é um piso deliberadamente baixo. Não é "auditoria completa" — é o mínimo
+# para a palavra não mentir. Subir isto é decisão de produto; descer, não.
+COBERTURA_MINIMA_PARA_CONFORME = 0.40
+
+
 def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
     avaliados = [r for r in resultados if r.status != STATUS_NAO_AVALIADO]
     conformes = [r for r in avaliados if r.status == STATUS_CONFORME]
@@ -278,16 +297,37 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
     # Índice ponderado por severidade: um item crítico pesa mais que um leve.
     peso_total = sum(N.PESO_SEVERIDADE[r.severidade] for r in avaliados)
     peso_conforme = sum(N.PESO_SEVERIDADE[r.severidade] for r in conformes)
-    indice = round(100 * peso_conforme / peso_total, 1) if peso_total else 0.0
+    # `None`, e não 0.0, quando nada foi avaliado.
+    #
+    # POR QUE ISTO IMPORTA: 0,0 é um número, e número grande no topo do laudo é
+    # lido como nota. Uma foto que não permitiu avaliar critério nenhum saía
+    # com "0%" ao lado de "SEM DADOS" — e "0%" se lê como "este lugar é
+    # totalmente inacessível", quando significa "não consegui medir nada".
+    # Inventar zero é inventar medição (regra nº3).
+    indice = round(100 * peso_conforme / peso_total, 1) if peso_total else None
+
+    # Cobertura: quanto do que o motor sabe verificar foi de fato verificado.
+    peso_verificavel = sum(N.PESO_SEVERIDADE[r.severidade] for r in resultados)
+    cobertura = round(peso_total / peso_verificavel, 3) if peso_verificavel else 0.0
 
     if not avaliados:
         classificacao = "SEM DADOS"
-    elif not nao_conformes:
-        classificacao = "CONFORME"
     elif any(r.severidade == "critico" for r in nao_conformes):
         classificacao = "NÃO CONFORME"
-    else:
+    elif nao_conformes and not conformes:
+        # TUDO que deu para avaliar reprovou. Chamar isso de "parcialmente
+        # conforme" é generoso a ponto de enganar: não há parte conforme
+        # nenhuma. Era o que acontecia num laudo com 0% e a palavra
+        # "PARCIALMENTE CONFORME" ao lado — combinação que não se sustenta.
+        classificacao = "NÃO CONFORME"
+    elif nao_conformes:
         classificacao = "PARCIALMENTE CONFORME"
+    elif cobertura < COBERTURA_MINIMA_PARA_CONFORME:
+        # Nada reprovou, mas viu-se pouco demais para absolver o local. Dizer
+        # "CONFORME" aqui seria atestar o que não foi olhado.
+        classificacao = "CONFORME NO QUE FOI AVALIADO"
+    else:
+        classificacao = "CONFORME"
 
     ordem = {"critico": 0, "alto": 1, "medio": 2, "baixo": 3}
     plano_acao = [
@@ -311,6 +351,10 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
         "criterios_conformes": len(conformes),
         "criterios_nao_conformes": len(nao_conformes),
         "criterios_nao_avaliados": len(resultados) - len(avaliados),
+        # Cobertura vai junto do índice para o laudo poder dizer as duas coisas
+        # na mesma frase: quanto passou, e de quanto.
+        "cobertura": cobertura,
+        "cobertura_minima_para_conforme": COBERTURA_MINIMA_PARA_CONFORME,
         "resultados": [r.to_dict() for r in resultados],
         "plano_acao": plano_acao,
     }

@@ -203,7 +203,9 @@ def test_criterio_ausente_nao_e_inventado():
 
 def test_auditoria_vazia_nao_quebra():
     r = rules.auditar({})
-    assert r["indice_conformidade"] == 0.0
+    # `None`, e não 0.0: sem nada avaliado não existe índice para mostrar.
+    # Ver `test_sem_criterio_avaliado_nao_existe_indice` mais abaixo.
+    assert r["indice_conformidade"] is None
     assert r["classificacao"] == "SEM DADOS"
 
 
@@ -226,3 +228,81 @@ def test_determinismo():
     a = rules.auditar(AUDITORIA_RUIM)
     b = rules.auditar(AUDITORIA_RUIM)
     assert a == b
+
+
+# ---------------------------------------------------------------------------
+# Cobertura — a trava contra "100% CONFORME" tendo olhado quase nada
+# ---------------------------------------------------------------------------
+
+def test_conformidade_com_cobertura_baixa_nao_diz_conforme():
+    """O falso "conforme" por omissão, medido na rodada 01 com fotos reais.
+
+    Um laudo de piso tátil saiu "100% — CONFORME" tendo avaliado 1 critério de
+    17. O índice não estava errado; a palavra ao lado dele estava.
+    """
+    r = rules.auditar({"local": "X", "contraste_lrv_pontos": 45})
+    assert r["indice_conformidade"] == 100.0
+    assert r["criterios_avaliados"] == 1
+    assert r["cobertura"] < r["cobertura_minima_para_conforme"]
+    assert r["classificacao"] == "CONFORME NO QUE FOI AVALIADO"
+
+
+def test_cobertura_suficiente_volta_a_dizer_conforme():
+    r = rules.auditar({
+        "local": "X",
+        "calcada_faixa_livre_m": 1.5, "calcada_altura_livre_m": 2.5,
+        "calcada_inclinacao_transversal_pct": 2.0,
+        "rampa_inclinacao_pct": 6.0, "rampa_largura_m": 1.5,
+        "rampa_desnivel_m": 0.8, "soleira_desnivel_mm": 3,
+        "porta_vao_livre_m": 0.9, "porta_altura_livre_m": 2.2,
+        "macaneta_tipo": "alavanca", "macaneta_altura_m": 1.0,
+        "sia_presente": True, "contraste_lrv_pontos": 45,
+        "piso_tatil_alerta_largura_cm": 30,
+        "piso_tatil_direcional_largura_cm": 30,
+    })
+    assert r["cobertura"] >= r["cobertura_minima_para_conforme"]
+    assert r["classificacao"] == "CONFORME"
+
+
+def test_nao_conformidade_critica_vence_a_cobertura():
+    """Cobertura baixa não pode suavizar uma reprovação crítica."""
+    r = rules.auditar({"local": "X", "rampa_inclinacao_pct": 15.0})
+    assert r["classificacao"] == "NÃO CONFORME"
+
+
+def test_cobertura_nunca_passa_de_um():
+    r = rules.auditar({"local": "X", "contraste_lrv_pontos": 45})
+    assert 0.0 <= r["cobertura"] <= 1.0
+
+
+# ---------------------------------------------------------------------------
+# O número grande do laudo — o que ele pode e não pode dizer
+# ---------------------------------------------------------------------------
+
+def test_sem_criterio_avaliado_nao_existe_indice():
+    """Uma foto que não permitiu avaliar nada não vale um "0%".
+
+    0,0 é um número, e número grande no topo do laudo é lido como nota. "0%"
+    ao lado de "SEM DADOS" se lê como "totalmente inacessível" — quando
+    significa "não consegui medir". Inventar zero é inventar medição.
+    """
+    r = rules.auditar({"local": "Foto qualquer"})
+    assert r["indice_conformidade"] is None
+    assert r["classificacao"] == "SEM DADOS"
+    assert r["criterios_avaliados"] == 0
+
+
+def test_tudo_reprovado_nao_e_parcialmente_conforme():
+    """Se não há parte conforme, não há "parcialmente conforme"."""
+    r = rules.auditar({"local": "X", "contraste_lrv_pontos": 3})
+    assert r["indice_conformidade"] == 0.0
+    assert r["criterios_conformes"] == 0
+    assert r["classificacao"] == "NÃO CONFORME"
+
+
+def test_parcial_exige_pelo_menos_um_conforme():
+    r = rules.auditar({"local": "X",
+                       "contraste_lrv_pontos": 3,      # reprova
+                       "porta_vao_livre_m": 0.90})     # passa
+    assert r["criterios_conformes"] >= 1
+    assert r["classificacao"] == "PARCIALMENTE CONFORME"

@@ -94,7 +94,46 @@ class Banco:
             # auditor em campo é justamente o banco antigo.
             for coluna in self._colunas_faltando(con):
                 con.execute(f"ALTER TABLE auditorias ADD COLUMN {coluna} TEXT")
+
+            # Usuários. Uma tabela, três colunas, sem papéis nem permissões —
+            # ver a doutrina em `app/contas.py`. A senha nunca é guardada,
+            # apenas o hash scrypt com sal próprio.
+            con.execute("""CREATE TABLE IF NOT EXISTS usuarios (
+                usuario TEXT PRIMARY KEY,
+                senha_hash TEXT NOT NULL,
+                criado_em TEXT NOT NULL
+            )""")
         return self
+
+    # -- usuários ----------------------------------------------------------
+
+    def criar_usuario(self, usuario: str, senha_hash: str) -> None:
+        """Cadastra ou troca a senha. Não há cadastro aberto: quem chama é a
+        ferramenta de linha de comando, nunca um endpoint."""
+        valores = (usuario, senha_hash,
+                   datetime.now().isoformat(timespec="seconds"))
+        marcas = ",".join([self._ph] * 3)
+        with self._conexao() as con:
+            con.execute(
+                f"INSERT INTO usuarios (usuario, senha_hash, criado_em) "
+                f"VALUES ({marcas}) ON CONFLICT (usuario) DO UPDATE SET "
+                f"senha_hash=EXCLUDED.senha_hash", valores)
+
+    def hash_do_usuario(self, usuario: str) -> str | None:
+        with self._conexao() as con:
+            linha = con.execute(
+                f"SELECT senha_hash FROM usuarios WHERE usuario = {self._ph}",
+                (usuario,)).fetchone()
+        return linha[0] if linha else None
+
+    def contar_usuarios(self) -> int:
+        with self._conexao() as con:
+            return con.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]
+
+    def listar_usuarios(self) -> list[str]:
+        with self._conexao() as con:
+            return [l[0] for l in con.execute(
+                "SELECT usuario FROM usuarios ORDER BY usuario").fetchall()]
 
     def _colunas_faltando(self, con) -> list[str]:
         """Colunas de COLUNAS_COMPLETA que ainda não existem na tabela."""

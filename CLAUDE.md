@@ -672,7 +672,7 @@ aberto, não incluída aqui.
 
 ```bash
 pip install -r requirements.txt
-pytest                                    # 131 testes devem passar
+pytest                                    # 307 testes devem passar
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -696,7 +696,7 @@ laudo HTML/JSON/PDF (`report.py`), export em zip (`exportar.py`), cálculo de
 LRV (`lrv.py`), camada de visão via Gemini (`vision.py` — schema JSON
 restrito a booleano/categoria, nunca número, com fallback seguro se faltar
 `GEMINI_API_KEY`), anonimização de rosto/placa (`anonimizar.py`), e os 8
-endpoints de `main.py`. 131 testes passam (contagem em ago/2026, após a
+endpoints de `main.py`. 307 testes passam (contagem em set/2026, após o
 responsabilidade técnica entrar), alguns pulam por falta de `DATABASE_URL`
 (esperado).
 Fluxo completo testado via
@@ -1110,6 +1110,265 @@ médio prazo, quando houver demanda real — não invenção nossa.
   ao iniciar nova auditoria — se repetem na mesma saída de campo, e o número
   da ART/RRT é o que mais cansa redigitar no celular.
 
+## Rodada 01 com fotos reais — dois defeitos corrigidos (set/2026)
+
+Primeiro teste do módulo de contraste contra foto de campo (7 fotos de piso
+tátil do IFC Camboriú). Registro completo no Notion, página **Diário de
+Diagnósticos**. Os dois defeitos abaixo só apareceram com foto real — nenhum
+deles é visível em imagem sintética.
+
+### 1. A anonimização estava falsificando a medição
+
+O anonimizador é Haar cascade, e o padrão repetitivo de calotas do piso tátil
+dispara a cascata de rosto: **13 regiões falsas em 7 fotos de chão**, sem
+nenhuma pessoa, borrando trechos em 5 das 7. O borrão caía sobre o próprio
+piso medido, e mosaico **homogeneíza pixel**: numa das fotos a dispersão da
+amostra caiu de 23,0 para 7,6, e uma amostra que a trava de qualidade recusaria
+corretamente passou a ser aceita — com o valor deslocado de 35,3 para 37,4.
+Proteção de privacidade fabricando confiança que a foto não tem: falso
+"conforme" por um caminho que ninguém tinha previsto.
+
+**Correção:** `_processar_fotos` agora devolve também os bytes ORIGINAIS, em
+memória. O que vai para o disco, para o laudo e para o Gemini continua sendo a
+versão borrada; o que alimenta a medição é o original, que nunca é gravado.
+`contraste.medir` passou a aceitar bytes além de caminho — por correção, não
+por conveniência.
+
+**Regra que fica:** medida derivada de imagem se faz sobre o pixel que a
+câmera produziu. Qualquer transformação aplicada antes (borrão, redimensiona-
+mento, recompressão) é adulteração da medida, mesmo quando feita por um bom
+motivo.
+
+### 2. A trava de sombra recusava piso tátil escuro de verdade
+
+Piso tátil grafite em ambiente interno mede LRV 8,8 e 9,6 — abaixo do piso de
+10 — e era recusado como "sombra" nos dois casos mais fáceis do conjunto, onde
+o contraste real era de 38 e 48 pontos, ambos conformes com folga. A trava
+falhava exatamente onde o produto precisa acertar.
+
+O discriminador já existia e não era usado: **sombra dura tem dispersão alta**
+(27,9 e 17,0 nas fotos externas da mesma rodada); **superfície escura uniforme
+tem dispersão quase nula** (0,7 e 1,1).
+
+**Correção em três estados**, em vez de dois:
+- escura **e irregular** ⇒ bloqueio, o critério fica "não avaliado" (inalterado);
+- escura **e uniforme** ⇒ mede, mas a medida fica **pendente de confirmação**;
+- normal ⇒ vale como critério.
+
+**Por que pendente e não aceita:** sombra uniforme sobre piso claro também é
+escura e uniforme. Pixel nenhum separa os dois casos — isso exigiria referência
+fotométrica na cena (cartão cinza de refletância conhecida), o mesmo problema
+da escala, na versão fotométrica. Como o sistema não pode decidir, ele não
+decide: pergunta uma linha ao auditor ("as duas superfícies estavam sob a mesma
+luz?") e só então a medida entra no índice. `lrv_mesma_luz` ausente é tratado
+como "não confirmado", nunca como "sim" — regra nº3 aplicada a um fato que
+ninguém informou.
+
+Uma pergunta destravou dois dos seis casos sem abrir nenhuma suposição.
+Ver `_lrv_vale_como_criterio` em `app/main.py`.
+
+### Resultado da rodada, antes e depois
+
+| | antes | depois |
+|---|---|---|
+| medições que viraram critério | 2 de 6 | 2 de 6 + 2 pendentes de 1 toque |
+| aprovações pelo motivo errado | 1 | 0 |
+| recusas incorretas | 2 | 0 |
+
+### 3. O laudo declarava conformidade tendo olhado quase nada
+
+Um laudo de piso tátil saiu **"100% — CONFORME"** com 1 critério avaliado de
+17. O índice nunca esteve errado (sempre foi "dos critérios avaliados"), mas a
+palavra ao lado dele é lida como "este local está acessível". Falso "conforme"
+produzido por omissão em vez de por erro.
+
+**Correção:** `_consolidar` passou a calcular **cobertura** — peso avaliado
+sobre peso de tudo que o motor sabe verificar — e a classificação ganhou um
+quarto estado: **"CONFORME NO QUE FOI AVALIADO"**, usado quando nada reprovou
+mas a cobertura ficou abaixo de `COBERTURA_MINIMA_PARA_CONFORME` (40%).
+No laudo, cobertura baixa também **nunca sai verde**: quem olha de longe lê a
+cor antes do número.
+
+Reprovação crítica continua vencendo tudo — cobertura baixa não suaviza
+"NÃO CONFORME".
+
+### 4. A janela de amostragem foi validada contra foto real
+
+`JANELA_REL = 0.08` estava marcado como "ajustado contra foto SIMULADA,
+confirmar contra foto real". Confirmado: varrendo de 4% a 25% nas seis fotos
+com piso tátil, 8% é o ponto de equilíbrio. Acima de 12% a janela começa a
+invadir a peça vizinha (numa foto interna a dispersão saltou de 3,3 para 35,9).
+
+**Achado que fecha uma dúvida de projeto:** nos dois pisos externos a
+dispersão **não cai abaixo do teto em nenhum tamanho de janela** (18 a 31
+pontos de 4% a 25%). A recusa daquelas amostras não é janela mal dimensionada
+— é limite do método. Piso tátil sem contraste de cor, sob sol e sombra dura,
+não é mensurável por colorimetria de foto sem referência fotométrica na cena.
+Não gastar mais tempo tentando ajustar parâmetro para esse caso.
+
+**O que continua em aberto:** o falso positivo do anonimizador em si (13 em 7
+fotos) não foi corrigido — apenas deixou de contaminar a medição. Mexer nos
+parâmetros da cascata arrisca enfraquecer a detecção de rosto real, que é a
+função dela. Avaliar quando houver dataset de fotos com e sem pessoas.
+
+### Conjunto de aferição versionado
+
+`fotos-teste/` guarda as sete fotos, o `gabarito.csv` preenchido à mão e um
+`LEIA-ME.md`. **`piso-05.jpeg` é o controle negativo**: passeio de pedra
+intertravada, textura de material e nenhum piso tátil. Se a camada de visão
+afirmar que há piso tátil ali, é falso positivo puro — afirma sinalização de
+segurança onde não existe. Essa linha do gabarito vale mais que as outras seis.
+
+## O número grande do laudo — três defeitos corrigidos (set/2026)
+
+Encontrados olhando um laudo real da rodada 02. O índice sempre foi
+"porcentagem do peso avaliado que está conforme" — a conta nunca esteve
+errada, mas o que ela comunicava, sim.
+
+**1. Zero inventado.** Foto que não permitiu avaliar critério nenhum saía com
+um "0%" enorme ao lado de "SEM DADOS". "0%" se lê como *este lugar é
+totalmente inacessível*, quando significa *não consegui medir nada*.
+`indice_conformidade` agora é `None` nesse caso, e o cartão mostra "—" em
+cinza, com a frase "isto não é uma nota baixa: é ausência de medição".
+Regra nº3 aplicada ao índice: zero é um valor, e valor não medido não se
+inventa.
+
+**2. Cobertura promovendo vermelho a âmbar.** A trava "cobertura baixa nunca
+sai verde" foi escrita ANTES das faixas de cor e devolvia âmbar para qualquer
+cobertura baixa — inclusive para índice 0. Fazia o oposto do pretendido:
+suavizava resultado ruim em vez de impedir verde indevido. Agora a regra tem
+um sentido só: **cobertura baixa pode rebaixar verde para âmbar, nunca
+melhorar nada.** Há teste travando isso, porque é fácil reintroduzir ao mexer
+na ordem.
+
+**3. Porcentagem sobre amostra de um.** Com um critério avaliado o índice só
+pode dar 0% ou 100% — precisão que a amostra não tem, e que soa como nota do
+prédio. Abaixo de `MINIMO_DE_CRITERIOS_PARA_PERCENTUAL` (3) o cartão mostra a
+**fração** ("0 de 1"), que diz a mesma coisa sem fingir escala.
+
+**4. Classificação incoerente.** 0% com "PARCIALMENTE CONFORME" ao lado. Se
+tudo que deu para avaliar reprovou, não há parte conforme: agora é
+"NÃO CONFORME". "PARCIALMENTE CONFORME" exige pelo menos um conforme.
+
+A tela do app (`static/index.html`) repete as mesmas três regras. **Se mudar
+uma, mude a outra** — tela e PDF não podem contar histórias diferentes sobre
+o mesmo número.
+
+## Rodada 02 — calçada da rodovia, luz difusa (set/2026)
+
+Duas fotos de piso tátil avermelhado sobre concreto claro, ao ar livre, em
+luz difusa de manhã. Contraste medido: **3,0 e 5,1 pontos** contra os 30 que
+a norma exige. Não conformidade real e grave — aquela sinalização é
+praticamente invisível para quem tem baixa visão.
+
+**As duas mediram limpo**: dispersão baixa nas quatro amostras, nenhum
+bloqueio, nenhuma confirmação pedida. Primeiro veredito de campo direto e sem
+ressalva que o sistema produziu.
+
+**Achado que vira instrução de captura:** o problema das fotos externas da
+rodada 01 nunca foi "ser externa" — era **sombra dura**. Sob luz difusa,
+calçada ao ar livre mede tão bem quanto corredor interno. Orientar captura de
+manhã cedo ou em dia nublado, evitando sol de meio-dia.
+
+**Não conformidade que o sistema não vê:** uma das fotos tem peças de piso
+tátil trincadas e soltas. Não existe critério de integridade da sinalização
+nos 22 parâmetros — candidato a novo critério.
+
+## Escopo do Bloco 1 (calçada) — restrito à entrada do ambiente (set/2026)
+
+Decisão de produto (10/set/2026, a partir de conversa direta sobre o que a Ficha de Validação Normativa deveria
+cobrir): o Bloco 1 (CAL01/CAL02/CAL03) audita **apenas a calçada/rota de acesso à entrada do ambiente avaliado**
+— o trecho entre o limite do lote e a porta de entrada. **Não audita malha viária pública, quadra ou outros
+pontos da rua.** Isso formaliza, no artefato que vai para validação normativa, algo que já era a resposta dada à
+banca (ver seção "Problema" acima: *"Hoje o AXIS audita fachada/edificação"*) — agora explícito também na ficha
+que o consultor técnico revisa, para que ele não valide um escopo mais amplo do que o produto realmente cobre.
+
+**O que mudou de fato:** só o título e a descrição de CAL01/CAL02/CAL03 na Ficha de Validação Normativa
+(AXIS-VN-001, versão preenchível gerada para Marcos Vitalis) — de "calçada e rota externa" para "calçada de
+entrada do ambiente", com uma nota de escopo explícita no topo do bloco. **O que não mudou:** os valores e
+limites em si (`app/nbr9050.py`) continuam os mesmos — mínimo 1,20 m de largura, mínimo 2,10 m de altura livre,
+máximo 3,0% de inclinação transversal. Só o contexto de onde esses limites se aplicam ficou mais estreito.
+
+**Por que isso importa para a revisão do Marcos:** CAL01 (largura da faixa livre) é 1 dos 3 únicos parâmetros
+marcados CRÍTICO (peso 5) — pela regra de veto em `_consolidar()` (`app/rules.py`), se esse item reprovar, o
+laudo inteiro vira "NÃO CONFORME" automaticamente, não importa o resto. Vale ele confirmar explicitamente se a
+NBR 9050 trata esse trecho de acesso como parte da "rota acessível" (o que sustentaria manter CAL01 como
+crítico) ou se a leitura normativa correta exige outro enquadramento — usar o campo de correção/observação do
+bloco na ficha se for o caso.
+
+**Pendência:** se o produto evoluir para cobrir calçada pública/malha viária no futuro, isso é vertical nova
+(relacionar com a "vertical 4 — conformidade urbanística municipal" do roadmap de longo prazo), não uma
+expansão do Bloco 1 atual.
+
+## Sondagem com entradas hostis — defeitos fechados (set/2026)
+
+Auditoria feita antes de abrir aos primeiros usuários: o endpoint foi
+bombardeado com payload torto, upload falso e texto malicioso. Cinco defeitos,
+todos corrigidos.
+
+**1. HTML do usuário entrava no laudo (o mais grave).** Um local chamado
+`<script>alert(1)</script>` virava script executável dentro de um documento
+que circula por e-mail e WhatsApp, e `<b>CAU 12345</b>` virava registro
+profissional em negrito. Agora tudo que o auditor digita passa por `esc()` em
+`app/report.py`. Não é só segurança — é integridade: laudo em que o conteúdo
+digitado altera a forma não é laudo.
+
+**2. Payload torto virava HTTP 500.** `payload` não-JSON, lista, `null` ou
+`"abc"` num campo de metros derrubavam a requisição. Novo módulo
+`app/saneamento.py`: JSON inválido vira **400 com mensagem em português**, e
+valor inválido em campo conhecido **vira ausente, nunca zero** — que é o que a
+regra nº3 manda. Recusa também booleano em campo numérico (em Python `True` é
+1, e viraria 1,00 m em silêncio), infinito e NaN, e corta texto acima de 300
+caracteres.
+
+**3. Upload aceitava qualquer arquivo.** Texto puro, arquivo vazio e um `.php`
+eram gravados em disco sem reclamação. Agora `_e_imagem()` abre e verifica
+antes de gravar, a extensão vem do conteúdo e não do nome enviado, e há teto
+de 25 MB por foto.
+
+**4. `foto: -1` media a foto errada em silêncio.** Índice negativo dá a volta
+na lista em Python: mediria a última foto enquanto o laudo diria que mediu a
+primeira. Atribuição errada em silêncio é pior que recusa.
+
+**5. Sem login.** Ver abaixo.
+
+**O que passou na sondagem sem precisar de correção:** travessia de caminho em
+`/laudo/{id}` (404, o Starlette normaliza), a pasta de uploads não é servida
+pela web, e o texto livre do VLM (`observacao`) nunca chega ao laudo — só
+booleanos e enums passam por tabelas de tradução, que é a disciplina de
+esquema da regra nº4 pagando dividendo inesperado.
+
+## Login mínimo (set/2026)
+
+`app/contas.py` + tabela `usuarios` + `ferramentas/usuario.py`.
+
+**O que é:** uma porta, para o produto sair a campo sem ficar aberto a quem
+tiver o endereço. **O que não é:** sistema de identidade — sem cadastro
+aberto, sem recuperação de senha, sem papéis. Substituir quando houver usuário
+pagante.
+
+- **Zero dependência nova.** `hashlib.scrypt` para a senha, `hmac` para
+  assinar o cookie, `secrets` para comparar em tempo constante.
+- **Senha nunca é guardada**, só o hash scrypt com sal por usuário.
+- **Sessão assinada, não armazenada:** cookie com usuário e validade,
+  assinado com `AXIS_SEGREDO`. Sem tabela de sessões, e reiniciar o servidor
+  não desloga ninguém. Cookie `HttpOnly` e `SameSite=Lax`.
+- **Middleware, não dependência por rota.** Tudo que não está na lista
+  `ABERTAS` exige sessão, então esquecer de proteger um endpoint novo **falha
+  fechado**.
+- **Resposta por tipo de cliente:** navegador é redirecionado para `/login`,
+  chamada de API leva 401 com JSON — redirecionamento dentro de um `fetch`
+  vira erro incompreensível na tela.
+- **Mensagem única** para usuário inexistente e senha errada: dizer qual dos
+  dois falhou entrega a lista de quem tem conta.
+- **Conta só se cria no servidor:** `python3 ferramentas/usuario.py criar NOME`.
+  Senha pedida sem eco, nunca como argumento (argumento fica no histórico do
+  shell e na lista de processos).
+
+**Antes de publicar:** defina `AXIS_SEGREDO` no `.env`. Sem ele o servidor
+sorteia um a cada subida e todo reinício desloga todo mundo — há aviso no log.
+Em HTTPS, defina também `AXIS_COOKIE_SEGURO=1`.
+
 ## Contexto do projeto
 
 Projeto de extensão universitária do IFC — Campus Camboriú, em processo de
@@ -1177,3 +1436,718 @@ mai/2026 protótipo de interface; jun/2026 dataset inicial + YOLO no Colab
 
 Documento fonte: `CheckPoint-5.pdf` (relatório final da disciplina de Extensão
 Universitária I, IFC Campus Camboriú, 2026.1).
+
+## Benchmark Sab.IA e pitch de 3 minutos no fluxo Nascer (set/2026)
+
+Pedido explícito: pesquisar a Sab.IA — outra participante do Programa Nascer —, usá-la como
+espelho de sucesso, e montar um pitch de 3 minutos num fluxo específico (o mesmo usado em
+pitches de Super Pitch Day): problema com número → consequência geral na sociedade → quem
+somos → plataforma → mercado (SaaS) → diferencial do produto → vendas → próximos passos
+(investimento) → QR Code. Isto **não substitui** o "Pitch (versão enxuta, ago/2026)" acima —
+aquele é o pitch analítico de banca, testado contra perguntas técnicas; este é o formato de
+Super Pitch Day, mais visual e mais curto no texto por bloco. Os dois coexistem; usar o que o
+formato do evento pedir.
+
+### Quem é a Sab.IA (pesquisa via `iasabia.com`, set/2026)
+
+Plataforma de IA para consultoria **ambiental** (licenciamento, estudos, laudos), não para
+acessibilidade — mesmo programa de origem (Nascer), mercado adjacente, não concorrente.
+
+- **Fundador:** Victor Valente Silvestre, engenheiro sanitarista/ambiental, 15 anos de
+  licenciamento ambiental, 1.700+ processos geridos, mestrando em IA. Sócia tecnológica:
+  QWize (empresa de IA e automação).
+- **Produto:** 19 agentes de IA especializados (legislação, QGIS, HEC-RAS, fauna/flora,
+  resíduos, carbono, AutoCAD), módulo de estudos ambientais, CRM ambiental, análise de
+  documentos.
+- **Modelo:** SaaS por assinatura, três planos — Semente R$69,90/mês, Raiz R$119,90/mês,
+  Floresta R$249,90/mês (anual com ~33% de desconto).
+- **Resultado no Nascer:** **2º lugar estadual** no Super Pitch Day do Programa Nascer 2025,
+  **R$150 mil em subvenção econômica**.
+- **Não divulgado:** número de clientes pagantes ou receita — mesmo estágio de tração que o
+  AXIS hoje (validação e depoimentos, não vendas fechadas).
+
+### Comparação direta
+
+| Dimensão | Sab.IA | AXIS |
+| --- | --- | --- |
+| Setor | Consultoria ambiental (licenciamento) | Acessibilidade/segurança de edificação (NBR 9050) |
+| Origem | Empresa privada + sócia de tecnologia (QWize) | Extensão universitária (IFC Camboriú) |
+| Entrada de dado | Documentos e prompts em texto | Três fotos + sensor do celular |
+| IA | 19 agentes de linguagem, uso amplo | Visão restrita a presença/categoria; medida vem de sensor/colorimetria, nunca de modelo |
+| Modelo de negócio | SaaS, 3 planos (R$69,90–R$249,90/mês) | SaaS por profissional/escritório, hipótese ~R$150/mês (não validado) |
+| Resultado Nascer | 2º lugar estadual, R$150 mil (2025) | Ainda não submetido/resultado desta edição |
+
+**O que a Sab.IA valida para o AXIS:** que o mercado de profissionais técnicos regulados
+(engenheiro/arquiteto) já paga por IA vertical B2B na faixa de R$70–R$250/mês, e que o
+Programa Nascer premia com subvenção real (R$150 mil) uma tese nesse formato. É a referência
+usada nos blocos "Mercado" e "Próximos passos" do pitch abaixo.
+
+### Pitch de 3 minutos (fluxo Nascer, revisão de set/2026 — 8 blocos + QR, ~430 palavras)
+
+**Revisão explícita pedida pela Vitória** sobre a primeira versão do pitch: (1) trocar o dado
+de "pesquisa própria" do bloco de consequência por um dado de circulação/mobilidade de pessoas
+com deficiência; (2) simplificar "quem somos" para "devs e um arquiteto", deixando claros os
+processos de validação (APAE, formulários, entrevistas, landing page); (3) reduzir o
+diferencial a 3 itens principais, com uma ilustração; (4) **remover o bloco de vendas** do
+fluxo; (5) garantir que o QR code aponte para a landing page real
+(`https://vmota09.github.io/axis-page/`). O texto abaixo já reflete essas cinco mudanças — é a
+versão vigente, substitui o pitch da seção anterior.
+
+> O Censo do IBGE de 2022 mostra que 84% dos brasileiros moram em rua com calçada — mas só
+> 18,8% dela é livre de obstáculos. Entre as escolas públicas, apenas 26% têm instalações
+> acessíveis. No papel, o prédio está acessível; na prática, não está.
+>
+> Isso afeta 14,4 milhões de brasileiros com deficiência — 7,3% da população, segundo o Censo.
+> E não é falta de lei: é que ninguém fiscaliza na escala necessária. Segundo o Instituto
+> Locomotiva/Uber, 79% das pessoas com deficiência já chegaram atrasadas ou perderam
+> compromissos por falta de acessibilidade — cerca de 13 milhões de pessoas —, e 66% apontam a
+> rua ou o trânsito como o lugar onde mais sofrem com isso ao se deslocar pela cidade.
+>
+> Somos devs e um arquiteto. Um time enxuto construindo o produto, com um arquiteto e
+> urbanista atuante no mercado validando cada parâmetro normativo antes de ele virar critério
+> no motor de regras. E não é só código: cada versão do AXIS já passou por gente de verdade,
+> em campo, antes de virar pitch — piloto na APAE de Balneário Camboriú, formulário com
+> público geral (n=43), entrevistas com o Núcleo de Acessibilidade do IFC e a coordenação da
+> APAE, e uma landing page no ar captando interesse de arquitetos, engenheiros e prefeituras.
+>
+> O AXIS transforma três fotos e o sensor do celular em laudo técnico: entrada, piso e porta.
+> O sensor mede a inclinação da rampa direto, sem estimar. Em segundos, o sistema confronta
+> cada medida com a NBR 9050 e devolve um índice de conformidade e um plano de ação
+> priorizado. Já testado com fotos reais de campo, com laudo em PDF e JSON, e fila offline
+> para quando falta sinal na obra.
+>
+> É assinatura SaaS em três camadas: piloto gratuito, profissional a R$150 por mês — nosso
+> ticket médio —, e escritório ou governo sob consulta. Começamos por Santa Catarina, mirando
+> os 612 mil profissionais do CAU e do CREA no Brasil. Cada laudo manual custa hoje cerca de
+> R$1.100 em pesquisa, cálculo e redação; por R$150 por mês, o profissional troca isso por uma
+> assinatura.
+>
+> Não é um ChatGPT olhando a foto. Primeiro, a IA nunca inventa medida: só reconhece presença
+> e categoria, e toda medida vem do sensor do celular ou de cálculo determinístico sobre o
+> pixel. Segundo, o sistema nunca arrisca "conforme" na dúvida — reprova, ou marca como não
+> avaliado. Terceiro, a evidência fica auditável na própria foto: as amostras usadas no cálculo
+> ficam marcadas no pixel, e dois auditores, com a mesma foto, chegam ao mesmo número.
+>
+> O caminho que buscamos já tem espelho: a Sab.IA, também do Nascer, ficou em 2º lugar
+> estadual e recebeu R$150 mil em subvenção para escalar a plataforma. É esse o degrau que
+> buscamos agora — investimento para fechar o MVP em três meses, calibrar contra instrumento
+> profissional e treinar nosso primeiro modelo de detecção próprio.
+>
+> Aponte a câmera e veja o AXIS ao vivo.
+
+**Checagem de dados usados nesta versão:** 84%/18,8% (IBGE Censo 2022), 26% (QEdu), 14,4
+milhões/7,3% pessoas com deficiência (IBGE, Censo 2022, divulgado em mai/2025 — primeira vez
+que o IBGE publicou esse recorte), 79%/66% e ~13 milhões (Instituto Locomotiva/Uber, 2023,
+n=800, 11 regiões metropolitanas, margem de erro 3,5 p.p. — substitui o dado de pesquisa
+própria n=43 usado na versão anterior deste pitch, que passou a aparecer só como um dos
+processos de validação em "quem somos"), 5,5% do PIB/295 prefeituras (CBIC, já checado na
+versão anterior), 612 mil profissionais CAU+CREA (já citado no Plano de Negócio acima),
+R$1.100/laudo manual (premissa já registrada no Plano de Negócio, não validada com cliente
+real), dados da Sab.IA (site oficial `iasabia.com`, set/2026).
+
+### Apresentação (pptx) gerada a partir deste pitch
+
+Arquivo `AXIS-pitch-nascer.pptx`, entregue à Vitória em set/2026, com uma rodada de revisão
+logo em seguida (mesmo mês) incorporando os 5 ajustes descritos acima. Versão vigente: **9
+blocos** (capa + consequência + quem somos + plataforma + mercado + diferencial + próximos
+passos + QR code — o bloco de vendas foi removido do fluxo original de 10), com a identidade
+visual grafite/ciano/âmbar já validada (ver "Identidade visual — decisão final" acima):
+
+- Tela "1. Fotos do local" e tela do sensor de inclinação/formulário, capturadas por
+  screenshot real de `static/index.html` rodando localmente (mobile, 390×844) — fotos reais do
+  MVP, não mockups fabricados.
+- Página real de um laudo gerado pelo sistema (`Claude outputs/laudo-piso-08-final.pdf`),
+  caso "NÃO CONFORME" de piso tátil, cobertura 6% — mostra o produto com todas as suas
+  ressalvas, não uma versão maquiada.
+- Bloco "Quem somos" simplificado para "Devs e um arquiteto", com os 4 processos de validação
+  (APAE de Balneário Camboriú, formulários, entrevistas, landing page atual) como cards à
+  direita — substitui a versão anterior, que citava nomes da equipe e um card de "consultoria
+  técnica especializada".
+- Bloco "Diferencial" reduzido de 4 para 3 itens (nunca inventa medida / nunca arrisca
+  "conforme" na dúvida / evidência auditável na própria foto), com uma **ilustração vetorial
+  original** (rampa + celular escaneando + callout do ângulo, no estilo de imagem técnica que
+  o produto documenta) no lugar de uma foto de banco de imagens — download de fotos de bancos
+  de imagem (Pexels, Wikimedia Commons) está bloqueado pela política de rede do ambiente onde
+  este pitch foi montado; a Vitória escolheu explicitamente a ilustração autoral em vez de
+  esperar por upload de foto própria ou deixar o bloco sem imagem.
+- QR code (rodapé final) aponta para a landing page real, `https://vmota09.github.io/axis-page/`
+  — não é mais um placeholder de e-mail; a pendência anterior está resolvida.
+
+**Segunda rodada de revisão (mesmo mês) — modelo de negócio no bloco "Mercado":** pedido
+explícito de deixar monetização, ticket médio e modelo de negócio claros no slide de mercado,
+sem estender o pitch, usando como fonte o que já está publicado na landing page
+(`vmota09.github.io/axis-page`). O card da direita do bloco "Mercado" (antes uma comparação
+com os 3 planos da Sab.IA) virou um card **"Modelo de negócio"** com os 3 planos reais do
+próprio AXIS, extraídos da landing page:
+
+| Plano | Preço | O que inclui |
+| --- | --- | --- |
+| Piloto | R$ 0/mês (durante o piloto) | auditorias ilimitadas, laudo HTML/JSON, vagas limitadas em SC |
+| Profissional | R$ 150/mês (estimado) — **ticket médio** | laudo em PDF com CAU/CREA, histórico, reauditoria comparativa |
+| Escritório e Governo | Sob consulta | multiconta, API pública, pré-checagem antes do Habite-se |
+
+O plano "Profissional" é destacado com borda âmbar no slide como o ticket médio de referência
+(R$150/mês, mesmo número já usado no cálculo de TAM/SAM/SOM e no Plano de Negócio). Uma nota
+de rodapé no próprio card mantém a validação externa em uma linha só: consultoria manual custa
+R$150–R$400/hora técnica, ~4h por laudo simples (≈R$1.100), a mesma faixa que a Sab.IA já
+cobra por assinatura (R$69,90–R$249,90/mês) — preservando o dado sem precisar das 3 caixas de
+preço da Sab.IA que ocupavam esse espaço antes. Nenhum preço do AXIS foi validado com cliente
+real; isso segue explícito no card. A tabela TAM/SAM/SOM à esquerda do slide não mudou. O
+parágrafo de "plataforma"/monetização do pitch falado também foi ajustado para nomear as três
+camadas e o ticket médio em uma frase, sem alongar o texto.
+
+**Terceira rodada de revisão (mesmo mês) — capa, problemática, diferencial e título de
+"próximos passos":** quatro pedidos pontuais de ajuste fino, cada um resolvido isoladamente.
+
+1. **Capa mais atrativa.** A versão anterior era um símbolo + wordmark centralizados sobre
+   fundo grafite liso — funcional, mas sem nenhuma textura ou hierarquia visual além do texto.
+   Adicionado: um símbolo AXIS gigante (6,6in), rotacionado −10°, sangrando pelo canto
+   inferior direito com 90% de transparência — textura de marca-d'água que dá profundidade sem
+   virar decoração gratuita (não é uma barra de destaque nova, é o próprio símbolo da marca).
+   O rodapé de "NBR 9050 · PITCH — PROGRAMA NASCER 2026", antes um texto solto com uma linha
+   fininha embaixo, virou um badge/pill com contorno ciano — mais parecido com um selo do que
+   com uma legenda esquecida. Tipografia do "AXIS" aumentada de 60pt para 68pt.
+
+2. **Dados da problemática trocados.** Os 3 cards de estatística do slide "O problema" (84%
+   moram em rua com calçada / 18,8% livre de obstáculos / 26% escolas acessíveis) foram
+   apontados como pouco conectados ao recorte de deficiência que o AXIS resolve — eram dados
+   de mobilidade urbana geral, não de pessoas com deficiência especificamente. Substituídos por:
+   - **14,4 milhões** de brasileiros com deficiência — 7,3% da população (IBGE, Censo 2022,
+     mesma fonte/número já usado no bloco de consequência — repetição proposital como
+     reforço retórico, não erro).
+   - **42,6%** dos prédios das próprias prefeituras não são acessíveis (IBGE, Pesquisa de
+     Informações Básicas Municipais — MUNIC, 2012 — é o levantamento nacional mais recente
+     encontrado sobre acessibilidade em prédios da administração municipal; nenhum dado mais
+     novo desse recorte específico foi localizado). Substitui a demanda por um número de
+     "fiscais de acessibilidade" (não existe uma série oficial com essa métrica) por uma prova
+     ainda mais forte do mesmo argumento: nem o próprio poder público, que deveria fiscalizar,
+     cumpre a norma nos seus prédios — e, segundo o arquiteto do IBAM citado na reportagem
+     usada como fonte secundária, "não existe um órgão específico de controle e fiscalização
+     da acessibilidade" no Brasil.
+   - **26%** das escolas públicas com instalações acessíveis (QEdu/INEP) — mantido da versão
+     anterior, já verificado.
+   Fonte do slide atualizada para citar as três origens (IBGE Censo 2022, IBGE MUNIC, QEdu).
+
+3. **Ilustração do slide "Diferencial" trocada por um dado duro.** A ilustração vetorial da
+   rampa (ver "Ilustração vetorial original" acima) foi substituída por um card de estatística:
+   **48,8%** — a acurácia do melhor modelo multimodal (InternVL2.5-26B, à frente de GPT-4o e
+   o1) em tarefas de raciocínio espacial no benchmark **"Mind the Gap: Benchmarking Spatial
+   Reasoning in Vision-Language Models"** (arXiv 2503.19707, 2025), apenas 16 pontos acima do
+   chute aleatório (32,4%). O paper não isola uma métrica específica de "estimar distância/
+   medida", mas cobre seis categorias de raciocínio espacial (rotação mental, dobra de papel,
+   navegação, orientação, relações espaciais) — suficiente para sustentar o argumento central
+   do slide ("não é um ChatGPT olhando a foto"): modelos de IA multimodal genéricos erram mais
+   da metade das vezes em tarefas espaciais, e é exatamente por isso que o AXIS nunca deixa a
+   IA medir. A ilustração vetorial original não foi descartada, só saiu deste slide — o arquivo
+   `diferencial-illustration.png` continua em `/tmp/shots/` caso sirva em outro material.
+
+4. **Título do slide "Próximos passos" trocado.** De "Um caminho que já tem espelho." para
+   "O mercado já investe em auditoria por IA." — a versão anterior enquadrava a Sab.IA como
+   espelho pessoal do AXIS; a nova frase generaliza para "o mercado", reforçando que
+   investimento em auditoria por IA (não só o caso específico da Sab.IA) já é uma tese
+   validada pelo próprio Programa Nascer. O conteúdo do slide (card "Espelho de sucesso" da
+   Sab.IA e os 3 passos do investimento) não mudou, só o título.
+
+**Quarta rodada de revisão (mesmo mês) — fusão problema+consequência, e ajustes em "quem
+somos":** dois pedidos estruturais, o deck caiu de 9 para **8 blocos**.
+
+1. **O slide "A consequência" foi removido, e seu layout (não seu conteúdo inteiro) migrou
+   para o slide "O problema".** Pedido explícito: "tire esse slide de consequência", usando o
+   layout de lá (fundo escuro, estatística grande à esquerda, linha divisória vertical, duas
+   estatísticas empilhadas à direita) para reconstruir a problemática, com o **79%** (Instituto
+   Locomotiva/Uber — já chegaram atrasadas ou perderam compromissos por falta de
+   acessibilidade) entrando como o **último dado** do slide. O novo slide único "O problema" (2
+   de 8) ficou:
+   - Estatística grande (esquerda): **14,4 milhões** de brasileiros vivem com deficiência —
+     7,3% da população (IBGE, Censo 2022).
+   - Duas estatísticas empilhadas (direita): **42,6%** dos prédios das próprias prefeituras não
+     são acessíveis (IBGE, MUNIC 2012) e, por último, **79%** já chegaram atrasadas ou
+     perderam compromissos por falta de acessibilidade (Instituto Locomotiva/Uber, 2023,
+     n=800).
+   O **26%** de escolas públicas acessíveis (QEdu) e o **66%** que apontam rua/trânsito como
+   pior lugar (Locomotiva) saíram do deck nesta fusão — só cabiam 3 estatísticas no layout
+   herdado (1 grande + 2 à direita), e o pedido priorizou entrar com o 79% no lugar deles. Se
+   fizerem falta depois, ambos continuam verificados e documentados nas rodadas anteriores
+   deste arquivo. A headline do slide ("No papel, o prédio está acessível. Na prática, não
+   está.") não mudou. Fundo do slide passou de claro para escuro (herdado do layout da
+   consequência) — o deck agora abre com **dois slides escuros seguidos** (capa + problema),
+   o que quebra a alternância clara/escura que os slides anteriores mantinham à risca, mas foi
+   a consequência direta e aceita de reaproveitar o layout pedido.
+
+2. **Slide "Quem somos" (agora 3 de 8): parágrafo trocado por lista de integrantes, landing
+   page trocada por parceria com engenheira civil.** O parágrafo pequeno abaixo do título
+   ("Time enxuto construindo o produto, com um arquiteto e urbanista atuante no mercado
+   validando cada parâmetro normativo...") foi removido e substituído por uma lista simples com
+   marcador quadrado ciano:
+   - Dev
+   - Dev
+   - Arquiteto e urbanista
+
+   Sem nomes — mantendo a mesma decisão da rodada anterior de não citar nomes da equipe,
+   só papéis. O card de validação "Landing page atual" (4º card da direita) foi removido e
+   substituído por **"Parceria com engenheira civil"**: "Parceria com uma engenheira civil e
+   sua empresa, revisando critérios técnicos e validando o laudo com olhar de mercado." —
+   perguntei à Vitória se ela quería citar nome da engenheira/empresa e ela optou
+   explicitamente por manter genérico, sem nome. Os outros 3 cards de validação (APAE de
+   Balneário Camboriú, Formulários, Entrevistas) não mudaram. O link da landing page
+   (`vmota09.github.io/axis-page`) **continua** no slide final de QR code — o pedido de tirar a
+   landing page era só sobre o card de validação em "quem somos", não sobre o CTA final.
+
+**Renumeração:** com a fusão do slide 3 (consequência) dentro do slide 2 (problema),
+`TOTAL_SLIDES` caiu de 9 para 8 e todos os `pageNum()` dos slides seguintes foram
+decrementados em 1 (quem somos 4→3, plataforma 5→4, mercado 6→5, diferencial 7→6, próximos
+passos 8→7, QR code 9→8).
+
+**Quinta rodada de revisão (mesmo mês) — título de "quem somos", papel das devs, e
+alinhamento no slide "Plataforma":**
+
+1. **Slide "Quem somos" (3 de 8): o eyebrow pequeno em cima saiu, e o título grande agora diz
+   "Quem somos" mesmo** — antes o eyebrow mono pequeno dizia "QUEM SOMOS" e o título grande
+   (30pt) dizia "Devs e um arquiteto."; ficavam redundantes/competindo pela mesma função.
+   Agora só existe o título grande, com o texto "Quem somos", subindo de y=1.0 para y=0.75
+   para preencher o espaço que o eyebrow deixou.
+2. **"Dev" virou "Desenvolvedora de Software" nos dois itens da lista de integrantes** — a
+   lista passou a ser: Desenvolvedora de Software / Desenvolvedora de Software / Arquiteto e
+   urbanista.
+3. **Slide "Plataforma" (4 de 8): as 3 imagens (2 celulares + 1 documento do laudo) não
+   alinhavam.** Bug de geometria na função `docCard()`: ela desenhava o card do laudo com
+   altura `targetH - 0.26` (0,26in mais baixo que os celulares, que usam `targetH` cheio via
+   `phoneMock()`) e posicionava a legenda **dentro** dessa altura reduzida (`y + outerH -
+   0.20`), enquanto `phoneMock()` desenha a legenda **abaixo** do card (`y + outerH + 0.10`).
+   Resultado visual: o card do laudo ficava mais baixo e sua legenda num nível diferente das
+   legendas dos celulares. Corrigido para `docCard()` seguir a mesma convenção de
+   `phoneMock()` — card com altura `targetH` cheia, legenda sempre em `y + outerH + 0.10` — o
+   que alinha os três elementos (topo, base e legenda) na mesma linha. A imagem do laudo fica
+   levemente maior dentro do card (menos recorte de margem interna), mas a proporção
+   (aspect ratio) da imagem não muda.
+
+**Sexta rodada de revisão (mesmo mês) — capa virou split-screen com a ilustração hero dos
+3 celulares.** A Vitória anexou uma imagem pronta (ilustração escura, três celulares
+sobrepostos mostrando o fluxo real de 3 fotos do app — "FACHADA INTEIRA" / "DETALHE DO SOLO" /
+"PORTA E ENTRADA", com marcadores ciano de viewfinder e pontos âmbar de piso tátil, já dentro
+da paleta da marca) e pediu para colocá-la na capa junto com os elementos que já existiam lá.
+Salva em `/tmp/shots/capa-hero-phones.png` (constante `HERO` no `build.js`). A capa deixou de
+ser um layout centralizado único e virou **split-screen**: metade esquerda com o bloco de
+identidade (símbolo, wordmark "AXIS", tagline, badge NBR 9050), agora alinhado à esquerda em
+vez de centralizado; metade direita com a ilustração hero em tamanho grande, ocupando do
+x=6,85in até a borda da página, altura proporcional à sua razão de aspecto (imagem
+1346×1314px). O símbolo gigante em marca-d'água (90% transparente) da rodada 3 foi removido —
+a ilustração hero já cumpre esse papel de dar densidade visual à capa, e as duas coisas juntas
+ficariam poluídas. Fica uma linha de transição visível entre o fundo grafite puro da metade
+esquerda e o fundo escuro (levemente azulado, com grid técnico) da própria imagem hero na
+direita — não tentei mascarar essa borda por edição de imagem, já que o pedido foi só
+posicionar a imagem ao lado dos elementos existentes, não integrá-la via tratamento de imagem.
+
+## Roteiro falado do pitch (set/2026)
+
+Pedido: "como ficaria a minha fala roteirizada para apresentar esse pitch". Escrevi o texto
+falado, bloco a bloco, batendo exatamente com o conteúdo dos 8 slides vigentes nesse momento
+(pós sexta rodada de revisão) — 398 palavras, ~2min40 a 3min num ritmo de 140–150
+palavras/minuto. Entreguei em dois lugares:
+
+1. **Arquivo separado** `roteiro-pitch-axis.md` — o roteiro completo, bloco a bloco, com
+   tempo estimado por bloco e observações de entrega (onde pausar, onde apontar para a tela).
+2. **Notas do apresentador dentro do próprio `.pptx`** (`s.addNotes(...)` em cada bloco do
+   `build.js`) — o mesmo texto, para aparecer no modo apresentador do PowerPoint/Keynote sem
+   precisar abrir um arquivo à parte.
+
+**Decisões de conteúdo do roteiro:**
+- Sem nomes de integrantes da equipe (mesma decisão já tomada para os slides): só os papéis
+  — "duas desenvolvedoras de software e um arquiteto e urbanista" — e "parceria com engenheira
+  civil" genérica.
+- Os dados que saíram do slide "O problema" na quarta rodada de revisão (66% que apontam rua/
+  trânsito como pior lugar, e 26% de escolas acessíveis) **não entraram no roteiro**, já que o
+  roteiro segue o que está nos slides — mas ficam anotados no roteiro como resposta de reserva
+  caso a banca pergunte por eles.
+- Abertura e fechamento em primeira pessoa do singular ("Sou a Vitória" / "Obrigada"); o resto
+  do texto em primeira pessoa do plural ("somos", "nosso"), consistente com o tom do resto do
+  pitch.
+
+## Sétima rodada de revisão (mesmo mês) — ligação entre "O problema" e "Quem somos"
+
+Pedido: "faça uma ligação melhor do slide ali de problemática com a equipe". O corte entre o
+fim do bloco de dados (fechando em "79%... cerca de 13 milhões de pessoas") e a abertura do
+slide de equipe ("Quem somos: duas desenvolvedoras...") era seco — saía do dado direto para a
+lista de integrantes, sem transição. Adicionei a mesma frase-ponte em dois lugares:
+
+1. **Slide 3 (Quem somos), visualmente**: nova linha em itálico, cor `C.muted`, entre o título
+   "Quem somos" e a lista de integrantes — "Foi para resolver isso que existimos." (x=MARGIN,
+   y=1,68, fontSize 14). A lista de integrantes desceu de `ly=2,1` para `ly=2,2` para abrir
+   espaço para essa linha, sem encostar no bloco "COMO VALIDAMOS" nem nos badges da direita
+   (conferido visualmente após rebuild — sem sobreposição).
+2. **Notas do apresentador do slide 2 (`s.addNotes`)**: a mesma frase foi acrescentada ao final
+   do texto falado do bloco "O problema", como última linha antes de passar para o slide de
+   equipe — "Foi para resolver isso que existimos." fecha o bloco 2 e serve de gancho falado
+   para o bloco 3.
+3. **`roteiro-pitch-axis.md`**: mesma frase acrescentada ao final do bloco "## 2 — O problema",
+   com a observação de entrega atualizada para registrar que essa última frase já é a ponte
+   para o slide seguinte. Contagem de palavras do cabeçalho do arquivo atualizada de 398 para
+   404 palavras (mesma faixa de tempo, ~2min40 a 3min).
+
+Não foi necessário mexer no slide 2 visualmente (os dados e o layout continuam os mesmos) —
+só as notas de apresentador mudaram ali.
+
+## Oitava rodada de revisão (mesmo mês) — plataforma com base normativa, e mercado com TAM/SAM/SOM falado
+
+**1. Slide "A plataforma" — tirada a captura de tela do sensor, entrou uma demonstração real da
+norma.** Pedido: "no slide do mvp tire a img 2 e coloque no canto direito uma demonstração da
+norma em que é baseado". O segundo mockup de celular ("2 — Sensor mede a rampa",
+`tela-02-identificacao.png`) saiu do slide. No lugar, o laudo (`docCard`) subiu para a posição 2,
+e o canto direito — que já sobrava como espaço vazio no layout anterior (a fileira de 3 mockups
+nunca preenchia a largura toda do slide) — ganhou um card novo, função `normCard()` em
+`build.js`: título "NBR 9050:2020 — § 6.4 Rampas", e a tabela real da norma que relaciona
+desnível a vencer com inclinação máxima admitida (1,50 m → i ≤ 5%; 1,00 m → i ≤ 6,25%; 0,80 m →
+i ≤ 8,33%), confirmada por busca antes de usar (fonte: artigo técnico da Sienge sobre cálculo de
+rampa conforme NBR 9050:2020 — a mesma tabela aparece consistentemente em outras fontes de
+engenharia/arquitetura pesquisadas). Fecha com a frase "Cada limite auditado vem direto do texto
+da norma — nunca estimado pela IA", reforçando a doutrina de que a IA nunca produz medida (regra
+nº4 do projeto). Título do slide ("Três fotos. Um laudo técnico.") não mudou — continua verdade
+sobre o produto real, mesmo com só 2 mockups visíveis agora. Notas do slide 4 (apresentador e
+`roteiro-pitch-axis.md`) ganharam um adendo — "por exemplo, a tabela de inclinação máxima de
+rampas" — e a observação de entrega física foi corrigida (apontava para "os 3 celulares na
+tela", que não existem mais; agora aponta para o celular e para o novo card da norma).
+
+**2. Ligação problema→equipe: reconfirmada, já existia no texto visível.** Pedido: "no texto
+mesmo, quero que exista essa ligação entre o problema e a equipe de alguma forma" — já
+implementado na sétima rodada (linha em itálico "Foi para resolver isso que existimos." no
+próprio slide 3, não só nas notas faladas). Conferido de novo nesta rodada: a frase segue visível
+entre o título "Quem somos" e a lista de integrantes, sem sobreposição com o resto do slide.
+
+**3. Roteiro do bloco "Mercado" passou a citar TAM, SAM e SOM, sem esticar o tempo do bloco.**
+Pedido: "quero que caiba a fala do tam, do sam, e do som no mesmo tempo de fala". O slide visual
+já trazia a tabela TAM/SAM/SOM desde a segunda rodada; só o texto falado não citava essas siglas
+por nome. Reescrevi o parágrafo do meio do bloco 5 — trocando "Mirando os 612 mil profissionais
+do CAU e do CREA no Brasil" por "Mirando um TAM de 612 mil profissionais no Brasil, SAM de 21,5
+mil em Santa Catarina, e SOM de 50 clientes no ano 1" — e cortei palavras redundantes nas outras
+duas frases do bloco ("em três camadas", "entre", "técnica" antes de "— cerca de", "a nossa" →
+"nossa") para compensar. Resultado: bloco 5 foi de ~63 para 70 palavras (~26s para ~29s no mesmo
+ritmo de fala) — não ficou idêntico, mas a diferença é de ~3 segundos, não os ~10s que a versão
+não cortada teria custado. Aplicado nos dois lugares de sempre: notas do apresentador (`s.addNotes`
+do slide 5) e `roteiro-pitch-axis.md`. Contagem total do roteiro atualizada de 404 para 422
+palavras (~2min50 a 3min no total) — cabeçalho do arquivo passou a sugerir dois cortes possíveis
+(a frase de TAM/SAM/SOM e o exemplo da tabela de rampas) como os primeiros candidatos se o tempo
+apertar na apresentação real.
+
+## Nona rodada de revisão (mesmo mês) — dado de fiscalização trocado, laudo "pronto para assinar", tabela de custo hoje
+
+**1. Slide "O problema" — 79%/13 milhões trocado por "1 fiscal para 7 mil moradores".** Pedido:
+"quero que ao invés desse dado de 79% na problemática, seja o dado 1:7 mil moradores por fiscal
+(TCU, 2015) mostrando que tem muita demanda pra pouco auditor." Busquei a fonte antes de trocar
+— **não encontrei nenhum levantamento do TCU de 2015 com esse número.** O que encontrei foi uma
+reportagem do jornal *O Tempo* (2024) sobre Belo Horizonte, com dado da própria Prefeitura de BH
+e do sindicato dos servidores (Sindibel): a capital tem 325 fiscais de controle urbanístico e
+ambiental ativos — 1 para cada 7 mil moradores —, quando o cargo, criado em 2011, previa 600
+(quase o dobro). Perguntei à Vitória como proceder (opções: usar o dado de BH com a fonte
+correta / ela indicar a fonte TCU 2015 que eu não achei / eu continuar buscando um dado nacional)
+— ela escolheu **usar o dado de BH com a fonte correta**. Trocado no slide: stat card âmbar
+"79%" (que citava atraso/perda de compromissos, Instituto Locomotiva/Uber) virou "1 : 7 mil" —
+"fiscal de controle urbanístico e ambiental por morador em Belo Horizonte — menos da metade do
+quadro previsto". Fonte do rodapé do slide atualizada (saiu Instituto Locomotiva/Uber — que não
+tinha mais nenhum dado citado no slide —, entrou Prefeitura de Belo Horizonte/Sindibel via O
+Tempo, 2024). Notas do apresentador (slide 2) e `roteiro-pitch-axis.md` (bloco 2) reescritos com
+o mesmo dado, e uma nota nova em "Notas gerais" do roteiro deixando explícito que é um dado
+municipal (BH), não uma média nacional do TCU, para a Vitória responder com precisão se a banca
+perguntar sobre o escopo.
+
+**2. Slide "A plataforma" — laudo pronto para assinar.** Pedido: adicionar que o laudo sai
+pronto para assinar e que isso facilita a vida de quem assina/dos escritórios. Adicionada uma
+linha em itálico logo abaixo do título — "Sai pronto para assinar — menos trabalho para quem
+assina, mais agilidade para o escritório." (y=1,68, entre o título em y=1,0-1,7 e a fileira de
+cards em y=2,05 — coube no vão de 0,35in que já existia ali). Mesma frase acrescentada ao final
+das notas do apresentador do slide 4 e ao final do bloco 4 do `roteiro-pitch-axis.md`.
+
+**3. Slide "Mercado" — tabela pequena de quanto custa um laudo manual hoje.** Pedido: "de um
+jeito para que no slide que apresente preços, tenha uma tabela pequena mostrando quanto custa
+cada laudo prático hoje." Esse dado já existia como uma frase de rodapé solta no card "Modelo de
+negócio" ("consultoria manual custa R$150–R$400/hora técnica, ~4h por laudo simples ≈ R$1.100");
+virou uma tabela de fato — label mono "QUANTO CUSTA HOJE, NO MANUAL" e duas linhas: "Hora técnica
+(consultoria manual) — R$150–R$400" e "Laudo simples (~4h de trabalho) — ≈R$1.100" —, com a
+ressalva de comparação com a Sab.IA e o aviso de preço não validado preservados como legenda
+abaixo da tabela, em fonte menor. O card do "Modelo de negócio" cresceu de 4,35in para 4,75in de
+altura para caber a tabela nova sem espremer os 3 planos já existentes; conferido visualmente
+que nada estourou o card (a legenda final termina dentro da borda, sem sobra nem corte).
+
+Todas as três mudanças revalidadas (`validate.py` passou, `markitdown` sem placeholder) e
+conferidas visualmente via render das páginas 2, 4 e 5 — sem sobreposição em nenhuma.
+
+## Décima rodada de revisão (mesmo mês) — novo título e fecho para "A plataforma"
+
+Pedido: acrescentar, no final da fala do bloco "A plataforma", algo como "o que antes era
+medido no olho, vai ser medido com tecnologia", e trocar o título do slide por essa mesma ideia.
+
+**Título do slide 4 trocado.** Saiu "Três fotos. Um laudo técnico." Entrou "O que antes era
+medido no olho,\nagora é medido com tecnologia." — quebrado em duas linhas explícitas (mesmo
+padrão já usado no título do slide 2), porque em uma linha só a frase (63 caracteres) não caberia
+no fontSize 28 sem estourar a largura do slide. Isso empurrou o resto do layout do slide para
+baixo: a legenda "Sai pronto para assinar..." desceu de y=1,68 para y=2,35, e a fileira de
+mockups (celular, laudo, card da norma) desceu de rowY=2,05 para rowY=2,75 — com isso, rowH teve
+que encolher de 4,35in para 3,65in para manter o fundo da fileira no mesmo lugar de sempre
+(y≈6,4, deixando espaço para as legendas e o rodapé). Conferido visualmente: os 3 elementos
+ficaram um pouco menores, mas proporcionais e sem cortar nada — inclusive o card "BASE
+NORMATIVA", que já estava com pouca folga sobrando, ainda coube a tabela de inclinação de rampas
+inteira dentro da nova altura menor.
+
+**Fala do bloco 4 ganhou um fecho novo.** Última frase do bloco, tanto nas notas do apresentador
+do slide 4 quanto no `roteiro-pitch-axis.md`: "O que antes era medido no olho, vai ser medido com
+tecnologia." — mesma ideia do título, dita em voz alta como fechamento do bloco (repetição
+proposital visual+falada, mesmo recurso retórico já usado em outras partes do pitch). Anotei no
+roteiro que essa frase não deve entrar na lista de cortes de emergência, já que ela ecoa o título
+do próprio slide.
+
+Contagem total do roteiro atualizada de 449 para 461 palavras (~3min05 a 3min20 a 140–150
+palavras/minuto) — já passou o alvo de 3 minutos do Nascer; o cabeçalho do arquivo já recomenda
+ensaiar com cronômetro e lista os cortes de emergência em ordem de prioridade.
+
+Revalidado (`validate.py` passou, `markitdown` sem placeholder) e conferido visualmente via
+render da página 4 — título em duas linhas limpo, sem sobreposição com a legenda ou a fileira
+abaixo.
+
+## Décima primeira rodada de revisão (mesmo mês) — reordenação pós-apresentação, plataforma concreta, inovação, tração honesta
+
+Pedido: análise do feedback da apresentação real (a primeira vez que o pitch foi apresentado de
+fato, bateu certo os 3 minutos). Resumo do feedback recebido: apresentação boa e dentro do
+tempo, mas a plateia ficou em dúvida sobre o que a plataforma de fato faz mesmo com o slide do
+MVP presente, e ficou se perguntando qual era a real diferença do AXIS para qualquer outra IA
+até chegar no slide de Diferencial (que matava a dúvida, mas só ali). Sugestão não-obrigatória
+recebida: tirar a Sab.IA e usar esse tempo para explicar mais a solução. Requisito adicional:
+falar sobre vendas de forma convincente, mesmo sem vendas reais ainda — deixando claro que
+estamos em processo. Depois, a Vitória acrescentou mais um dado para a análise: um dos critérios
+de avaliação da banca é **inovação**.
+
+Antes de implementar, apresentei um plano e pedi confirmação de 4 pontos em aberto — respostas
+recebidas via pergunta direta:
+1. Um texto de proposta comercial de um cliente diferente (K&M Protótipos) veio colado junto
+   com o feedback, por engano — confirmado que deveria ser ignorado por completo, não usado nem
+   como referência de estilo.
+2. Dado real de vendas/tração disponível: só a landing page ativa, captando interesse — nenhum
+   número de vendas, contrato ou piloto pago existe ainda.
+3. Preferência para resolver a confusão "AXIS vs. outra IA": mover o slide Diferencial para
+   logo depois de Plataforma, em vez de só adiantar uma linha teaser em Problema/Plataforma.
+4. Sab.IA: encolher o card, não remover — mantém a referência ao "mesmo Programa Nascer, já
+   validado pela banca", só ocupando menos espaço visual e menos tempo de fala.
+
+**1. Reordenação: Diferencial passou da posição 6 para a posição 5 (logo após Plataforma);
+Mercado foi para a posição 6.** Conteúdo de ambos os slides não mudou na reordenação em si — só
+o argumento `pageNum(s, N, dark)` de cada um trocou (Diferencial: 6→5; Mercado: 5→6). Motivo
+direto do feedback: a plateia ficava com a dúvida "isso não é só um ChatGPT olhando a foto?" já
+no meio do pitch, entre Plataforma e Mercado, e só via a resposta (o slide Diferencial) dois
+slides depois. Aproximar os dois mata a dúvida assim que ela nasce.
+
+**2. Slide "A plataforma" — fala do apresentador reescrita para ser um passo a passo concreto.**
+A fala antiga (herdada da oitava rodada) mencionava a tabela de inclinação de rampas como um
+exemplo solto, mas ainda descrevia o funcionamento da plataforma de forma abstrata — o que bateu
+exatamente com o feedback de que, mesmo com o slide do MVP, ficou vago o que a plataforma faz de
+fato. Reescrevi como um exemplo caminhado, sempre com a rampa como fio condutor: "você tira a
+foto, o sensor do celular mede a inclinação direto, sem estimar, e compara com o limite que a
+NBR 9050 permite. Fora do limite, o laudo sai reprovado, com o que precisa ser corrigido." O
+título do slide e o restante do layout visual não mudaram (título de duas linhas "O que antes
+era medido no olho, agora é medido com tecnologia.", já da décima rodada). Só a nota do
+apresentador (`s.addNotes` do slide 4) e o bloco 4 do `roteiro-pitch-axis.md` mudaram.
+
+**3. Slide "Diferencial" — eyebrow e subtítulo novos, cobrindo o critério de inovação.** Eyebrow
+trocado de "Diferencial" para "Diferencial · Inovação" (a função `eyebrow()` teve sua largura de
+caixa aumentada de `w: 6` para `w: 8` para caber o texto mais longo — mudança que afeta a caixa
+de eyebrow de todos os slides, mas como o texto de eyebrow é sempre curto e alinhado à esquerda,
+não muda nada visualmente nos outros slides; conferido visualmente em todas as 8 páginas depois
+do rebuild). Abaixo do título, entrou uma nova linha em itálico: "A inovação aqui não é usar
+mais IA — é saber exatamente onde ela não pode decidir." — decidi não inventar uma tecnologia
+nova para "provar" inovação; em vez disso, nomeei a inovação real que o produto já tinha: a
+arquitetura que separa reconhecimento (IA) de medição (sensor/cálculo determinístico), ao
+contrário do que a maioria dos concorrentes de IA generativa faz (deixar o modelo "decidir"
+tudo, inclusive medidas). Mesma frase acrescentada ao final da nota do apresentador do slide 5 e
+ao final do bloco 5 do `roteiro-pitch-axis.md`. Conferido visualmente: a nova linha de subtítulo
+não encosta nas três linhas de ícone (`iconRow`) abaixo.
+
+**4. Slide "Próximos passos" — card da Sab.IA encolhido, e entrou "Tração até aqui".** O card
+"Espelho de sucesso" antes tinha estatísticas grandes em destaque (2º lugar estadual em
+fontSize 20, R$150 mil em fontSize 30). Ele foi reduzido a uma introdução compacta em parágrafo
+(mesma informação, sem os números em destaque isolados) para abrir espaço, dentro do mesmo card
+escuro, para uma seção nova: "TRAÇÃO ATÉ AQUI", citando o único fato real disponível — a landing
+page ativa, captando interesse de arquitetos, engenheiros e prefeituras — sem inventar nenhum
+número de vendas, contrato ou piloto que não existe. A frase fecha admitindo honestamente que o
+próximo passo é converter esse interesse no primeiro piloto pago, em vez de fingir tração que
+não há. Isso responde diretamente ao requisito "vendas: não há vendas atualmente, porém tem que
+ser convincente no processo de falar que estamos em processo." O card manteve a mesma altura
+total (`mh = 4,35in`); conferido visualmente que a nova seção cabe sem sobreposição ou corte,
+com a URL da landing page (`vmota09.github.io/axis-page`) ainda visível no rodapé do card. Nota
+do apresentador do slide 7 e bloco 7 do `roteiro-pitch-axis.md` reescritos com o mesmo argumento.
+
+**5. Bug encontrado e corrigido durante a QA visual desta rodada: cards de validação do slide
+"Quem somos" (`badgeCard()`) com título e descrição sobrepostos.** Não fazia parte do pedido
+desta rodada — foi um problema de espaçamento vertical na função `badgeCard()` (a caixa de texto
+da descrição tinha só `h - 1.0` de altura, o que para a altura de card então usada (`bh = 1,02in`)
+dava uma caixa de ~0,02in — praticamente zero —, fazendo o texto da descrição renderizar
+sobreposto ao título acima. Corrigido aumentando a altura de cada card de `bh = 1,02in` para
+`bh = 1,42in` e o espaçamento entre eles de `bgap = 0,14in` para `0,12in` (mantendo os 4 cards
+dentro do limite vertical do slide, com folga antes do rodapé/numeração de página), e ajustando
+os deslocamentos internos da função (`title` em `y+0,48` com `h=0,3`; `sub` em `y+0,80` com
+`h = h − 0,92`) para dar espaço real de 2 linhas ao título e à descrição. Conferido visualmente
+após a correção: os 4 cards (APAE de Balneário Camboriú, Formulários, Entrevistas, Parceria com
+engenheira civil) renderizam sem sobreposição.
+
+**6. Ajuste de tempo de fala.** A fala do bloco 4 (Plataforma) cresceu ao ficar mais concreta, e
+o bloco 5 (Diferencial) ganhou a linha de inovação — juntos, isso teria acrescentado quase 50
+palavras ao total. Para não estourar o alvo de 3 minutos do Nascer (que a apresentação real já
+bateu certinho), cortei frases redundantes dos dois blocos (por exemplo "por exemplo", "não é
+uma nota solta", "pouco acima do chute aleatório", "menos trabalho manual para quem assina, mais
+agilidade para o escritório" — que já está dita visualmente na legenda do slide) até o total
+voltar para perto do valor anterior. Contagem final: 467 palavras (era 461 antes desta rodada) —
+6 a mais, dentro da mesma margem de erro do cronômetro, mantendo a mesma faixa de ~3min05 a
+3min20 a 140–150 palavras/minuto.
+
+**Recuperação de sessão nesta rodada:** o container foi reiniciado no meio da conversa (todos os
+arquivos de trabalho temporários foram perdidos). Recuperei os 10 assets de imagem extraindo-os
+diretamente do arquivo `.pptx` re-enviado pela Vitória para a análise do feedback (que
+coincidentemente já continha tudo o que era preciso), e reconstruí o `build.js` inteiro a partir
+do histórico desta conversa antes de aplicar as mudanças desta rodada — por isso a QA visual
+desta rodada foi mais rigorosa que o normal (conferidas todas as 8 páginas, não só as que
+mudaram), e por isso o bug do item 5 foi encontrado (regressão da reconstrução, não do pedido
+original).
+
+Revalidado (`validate.py` passou, `markitdown` sem placeholder nem texto solto) e conferido
+visualmente via render de todas as 8 páginas — reordenação, plataforma, diferencial, mercado e
+próximos passos todos sem sobreposição.
+
+## Décima segunda rodada de revisão (mesmo mês) — 3 pedidos visuais pontuais: título de validação, captura real na plataforma, ícone de norma
+
+Pedido direto (sem passar por análise de feedback desta vez — pedidos visuais específicos):
+1. No slide "Quem somos", dividir a coluna de validações com um título "Validação".
+2. No slide "A plataforma", trocar a primeira imagem por uma simulação de foto sendo tirada
+   pela câmera do celular — em formato de celular, mostrando só a captura em si.
+3. No mesmo slide, no card que compara com a norma, incluir uma representação de documento/
+   símbolo que remeta à ABNT.
+
+**1. Slide "Quem somos" — título "VALIDAÇÃO" acima dos 4 cards.** Adicionado label mono, bold,
+cor ciano, com uma linha divisória fina abaixo (`E7E8E6`), no mesmo estilo dos eyebrows do resto
+do deck ("O PROBLEMA", "A PLATAFORMA" etc.) — cria a separação visual pedida entre a coluna de
+texto (à esquerda) e a coluna de validações (à direita). Isso empurrou os cards para baixo, então
+a altura de cada card (`bh`) foi recalculada de 1,42in para 1,31in e o espaçamento entre eles
+(`bgap`) ajustado para manter os 4 cards dentro do limite vertical do slide, com folga antes da
+numeração de página — conferido visualmente que os títulos e descrições dos 4 cards continuam
+sem sobreposição (o mesmo tipo de bug corrigido na rodada anterior).
+
+**2. Slide "A plataforma" — primeira imagem trocada por uma simulação real de captura.** A
+imagem antiga (`tela-01-fotos.png`) era a tela de instruções do app ("Fotos do local", lista do
+que fotografar) — não mostrava a câmera em uso de fato. Em vez de desenhar uma tela nova do
+zero, recortei o visor de câmera que já existe na imagem do herói do slide 1 (`capa-hero-phones.
+png`) — especificamente o celular central, que mostra o viewfinder ao vivo fotografando a
+fachada: badge "1/3 FACHADA INTEIRA", marcadores de enquadramento, a calçada com piso tátil
+destacada, texto de orientação ("Enquadre da calçada até o topo da porta, sem cortar a rampa") e
+botão de obturador. Recortada só a área de "tela" (sem a moldura física do celular, que o
+`phoneMock()` já desenha por conta própria), salva como `tela-00-captura.png`, e passou a ser a
+imagem usada na constante `PHONE_1` — ficando a primeira posição da fileira, como pedido.
+Reaproveitar a mesma cena do slide 1 também reforça a identidade visual entre os dois slides (a
+mesma "prova visual" de como o app funciona, vista duas vezes). Legenda do card não mudou ("1 —
+CAPTURA GUIADA"), continua descrevendo certo a imagem nova.
+
+**3. Card "Baseado na norma" — ícone de documento normativo.** Como o logo oficial da ABNT é uma
+marca registrada de terceiros, não reproduzi o logo real — criei um ícone genérico que remete a
+um documento técnico/norma: uma "folha" branca com duas linhas de texto, um pequeno acento ciano
+no canto (lendo como um selo/carimbo) e a palavra "NBR" impressa como um bloco de título do
+próprio documento — função nova `normDocBadge()`, chamada no canto superior direito do card,
+ao lado do label "BASEADO NA NORMA" (que teve sua largura reduzida em 0,5in para não colidir com
+o ícone). Uma primeira versão usava uma forma de "canto dobrado" (triângulo rotacionado) para
+simular a dobra de uma folha de papel, mas renderizou como uma seta grande e chamativa em vez de
+um dobra sutil — trocada por um quadradinho ciano no canto, que lê como selo/carimbo sem parecer
+um ícone de navegação. Conferido visualmente com zoom no ícone antes e depois da correção.
+
+Revalidado (`validate.py` passou, `markitdown` sem placeholder) e conferido visualmente via
+render de todas as 8 páginas — as três mudanças (slides 3 e 4) sem sobreposição, e as páginas não
+tocadas nesta rodada seguem idênticas às da rodada anterior.
+
+## Correção do Checkpoint-2 acadêmico (Extensão Universitária II) — set/2026
+
+Pedido: revisar o documento "EX2_CheckPoint-2" (Google Docs, Checkpoint 2 da disciplina de
+Extensão Universitária II, 2026.2) e corrigir diretamente nele toda ideia que já não corresponde
+ao sistema real, seguindo o padrão de seções já existente no documento, adicionando tópicos que
+expliquem a arquitetura de hoje e uma tabela com as tecnologias em uso.
+
+**Bloqueio de acesso e resolução:** o navegador embutido não estava autenticado na conta Google
+da Vitória, então a primeira tentativa de abrir o documento mostrou "Pedir acesso de edição" /
+"Fazer login" — sem permissão de escrita. Perguntei como proceder; a Vitória escolheu **abrir o
+compartilhamento do documento por link com edição liberada**. Após a mudança, o documento abriu
+com a barra de edição completa, confirmada por um teste de digitação antes de iniciar as
+correções em massa.
+
+**Correções feitas via Localizar e substituir** (frase por frase, sempre conferindo "1 de 1"
+antes de substituir, para não alterar texto errado por coincidência de trecho):
+
+- **Resumo:** trecho que descrevia "modelo YOLO... e treinamento de algoritmos de Deep Learning
+  para extração de índices de conformidade" virou a descrição real — VLM restrito a
+  presença/categoria + motor de regras determinístico que confronta a medição (sensor ou cálculo
+  fechado) com a NBR 9050.
+- **Introdução:** segunda menção a "modelo YOLO (You Only Look Once)" trocada por "modelo de
+  Visão Computacional (VLM)".
+- **Objetivos Específicos:** o item de "Implementação de Modelos de Deep Learning... arquitetura
+  YOLO" virou "Integração de Visão Computacional via API" (VLM de terceiro, substituível por
+  RF-DETR no futuro); o item de "Algoritmos de Medição... geometria projetiva" virou a descrição
+  real (sensor inercial para inclinação + colorimetria para LRV, fotogrametria adiada).
+- **Metodologia:** parágrafo inteiro sobre "Supabase (PostgreSQL)", "API própria de Visão
+  Computacional desenvolvida pela equipe", "framework de Frontend Mobile multiplataforma" e
+  "dashboards de Business Intelligence com Accessibility Health Score" foi reescrito frase por
+  frase para refletir SQLite/Postgres-opcional, API de terceiro (Gemini) substituível, HTML/JS
+  puro sem build step, e BI/Health Score como ideia de roadmap ainda não implementada. O passo 3
+  do fluxo de 4 etapas ("Integração de modelos de Visão Computacional (YOLO)... geometria
+  projetiva") também foi corrigido.
+- **Tabela 1 (Requisitos):** RF02 ("Detecção via YOLO") virou "Detecção via VLM"; RF05
+  (autenticação "via Supabase") passou a descrever o login mínimo real; RNF01 (SLA de "menos de 2
+  segundos" do YOLO) virou descrição de retry em falha transitória; RNF03 (escalabilidade via
+  "PostgreSQL/Supabase" e "microsserviços da IA") virou SQLite/Postgres opcional em serviço único;
+  RNF04 (portabilidade "multiplataforma" nativa) virou HTML/JS via navegador.
+- **Diagrama de Casos de Uso:** "processa o modelo YOLO" virou "processa o modelo de Visão
+  Computacional (VLM) e a lógica de engenharia do motor de regras"; menção a "Accessibility Health
+  Score" ganhou a ressalva de que é roadmap, não implementado.
+- **Protótipo visual:** "bounding boxes geradas pelo modelo YOLO" virou "sinais identificados pelo
+  modelo de Visão Computacional" (o sistema não desenha bounding box, só responde presença e
+  categoria).
+- **Dataset e desenvolvimento do aprendizado de máquina:** o parágrafo final, que descrevia
+  treinamento de rede neural YOLO no Google Colab com algoritmos de geometria projetiva, foi
+  reescrito para contar a história real: início com YOLO, revisão por causa da licença AGPL-3.0
+  (incompatível com produto comercial fechado), adoção do VLM via API como solução atual, RF-DETR
+  (Apache 2.0) como detector próprio futuro, e a substituição da geometria projetiva por sensor
+  inercial (inclinação) e colorimetria determinística (LRV). As duas menções a "YOLO" que restam
+  no documento são intencionais — fazem parte dessa explicação histórica de por que o projeto
+  saiu do YOLO, não erros a corrigir.
+
+**Conteúdo novo adicionado** (seguindo o padrão de subseções em negrito já usado no documento,
+inserido entre "Dataset e desenvolvimento do aprendizado de máquina" e "Planejamento e
+cronograma"):
+
+- **Seção "Arquitetura atual do sistema (atualização set/2026)"**: explica as três camadas
+  desacopladas (visão em `app/vision.py`, motor de regras em `app/rules.py`, laudo em
+  `app/report.py`) e a Doutrina da Imagem (três origens legítimas de número: sensor, colorimetria,
+  fotogrametria futura; nunca um modelo de linguagem opinando sobre medida).
+- **Tabela 2 — Stack Tecnológico Atual**: preenche o gap de numeração que já existia no documento
+  entre "Tabela 1" e "Tabela 3" (nunca houve uma "Tabela 2" no original). Onze linhas cobrindo
+  backend, banco de dados, frontend, visão computacional, detector futuro, PDF, medição de
+  inclinação, medição de contraste, anonimização, autenticação e deploy — sempre com a coluna "o
+  que foi evitado e por quê", no mesmo espírito da tabela de stack já mantida no repositório
+  (`AXIS - Stack Tecnologico.xlsx`).
+- **Nota de status na Tabela 3 (cronograma)**: parágrafo logo após "Fonte: Autoral" da Tabela 3
+  deixando explícito que o cronograma original (Agosto–Dezembro, "protótipo funcional" em
+  outubro, "testes do software" em novembro) é registro histórico do planejamento inicial da
+  disciplina, não o status atual — hoje o sistema já tem 307 testes automatizados, laudo em
+  PDF/JSON, anonimização, login mínimo, responsabilidade técnica e fila offline implementados.
+
+**O que foi preservado sem alteração**, por continuar válido: os 43 registros da pesquisa com
+público geral, a validação institucional do Núcleo de Acessibilidade do IFC, a pesquisa de campo
+na APAE de Balneário Camboriú (citações da coordenadora incluídas), a validação do protótipo
+visual, RF04 (laudo PDF/JSON) e RNF02 (confiabilidade/RNF02 — na verdade reforçado pela regra nº1
+deste documento), e RNF05 (anonimização, hoje implementada de fato). A referência bibliográfica a
+REDMON et al. (paper original do YOLO) foi mantida — é citação histórica legítima do que
+fundamentou a pesquisa inicial, não uma afirmação de uso atual.
+
+**Verificação final:** documento relido por inteiro via ferramenta de leitura do Google Drive
+após todas as edições, conferindo frase a frase que cada correção landou no texto certo e que a
+formatação (negrito só no rótulo de cada item de lista, não na frase inteira) ficou consistente
+com o padrão do restante do documento. Dois itens da lista de Objetivos Específicos tinham saído
+com a frase inteira em negrito (efeito colateral do Localizar e substituir herdando a formatação
+do trecho localizado) — corrigido manualmente selecionando o texto após os dois-pontos e
+removendo o negrito.
+
+**Pendência explícita, não decidida nesta sessão:** registrar no CLAUDE.md e sincronizar com o
+Notion (a) a evidência de campo da vistoria de Araguaína/TO e o depoimento da fiscal "Malu" sobre
+o que se confere numa vistoria municipal, e (b) a resposta única da planilha de
+`mauroreiscivil@gmail.com` (tempo por laudo "entre 1 e 5 dias" e disposição a pagar "até
+R$100/mês" — ambos em tensão com premissas já registradas neste documento). Nenhuma confirmação
+foi dada para gravar essas duas entradas antes desta sessão terminar; ficam como próximo passo.
