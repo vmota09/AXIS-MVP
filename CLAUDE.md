@@ -2278,3 +2278,171 @@ o que se confere numa vistoria municipal, e (b) a resposta única da planilha de
 `mauroreiscivil@gmail.com` (tempo por laudo "entre 1 e 5 dias" e disposição a pagar "até
 R$100/mês" — ambos em tensão com premissas já registradas neste documento). Nenhuma confirmação
 foi dada para gravar essas duas entradas antes desta sessão terminar; ficam como próximo passo.
+
+## Décima terceira rodada de revisão (set/2026) — checklist de banca (FAPESC/SC/SEBRAE), slide novo de Concorrência, deck de 8 para 9 páginas
+
+**Origem do pedido.** Vitória trouxe um checklist de pitch usado por bancas do tipo FAPESC/
+Secretaria de Ciência e Tecnologia de SC/SEBRAE e pediu uma análise de lacunas: o deck (então com
+8 slides) precisava conter tudo daquela lista, "não necessariamente nessa ordem ou em slides
+diferentes". A análise confirmou que quase tudo já estava coberto — inclusive a citação da
+Sab.IA, que ela queria muito garantir que estivesse presente e segura, e que já estava, desde a
+décima primeira rodada. Faltavam quatro pontos: (1) concorrência, (2) impacto financeiro do
+problema em R$, (3) uma leitura honesta de "clientes" (hoje são parceiros de validação em campo,
+não clientes pagantes), e (4) uma meta explícita de crescimento além do ano 1. Uma prévia de um
+slide avulso de Concorrência foi montada primeiro em PDF separado para aprovação visual antes de
+mexer no deck real; aprovada a direção, veio o pedido de refazer o deck inteiro encaixando os
+quatro pontos.
+
+**1. Slide "O problema" — grade 2×2 e novo dado de impacto financeiro.** O layout de estatísticas
+(que era 1 card grande + 2 empilhados) virou uma grade simétrica 2×2 pra caber um quarto dado sem
+apertar os já existentes (14,4 milhões, 42,6%, 1:7 mil). O novo card: **R$ 22 bi/ano** — poder de
+consumo de pessoas com deficiência no Brasil, com a leitura "cada prédio inacessível fecha essa
+porta". Fonte: estudo da Accenture (2018), encontrado e cross-verificado em duas fontes de
+imprensa independentes com o mesmo texto (Estado de Minas, 2022, e Mundo RH) — só entrou no slide
+depois dessa checagem cruzada. Durante a pesquisa apareceu um número tentador, mas errado para o
+caso: as multas da Lei de Cotas (R$2.284,05 a R$22.840,21 por vaga de PCD não preenchida, Lei
+8.213/1991). Foi descartado deliberadamente — trata de cota de contratação, não de acessibilidade
+predial, que é o problema real do AXIS, e misturar os dois teria sido uma associação enganosa.
+A fala ganhou a linha "É analgésico, não vitamina", reforçando que o problema tem custo real, não
+é um nice-to-have.
+
+**2. Slide "Quem somos" — honestidade sobre parceiros vs. clientes.** Adicionada, no espaço vazio
+abaixo do bloco "Como validamos", a frase "Hoje são parceiros de validação em campo — ainda não
+temos clientes pagantes." Mudança só visual — a fala já era honesta sobre isso desde a rodada
+anterior.
+
+**3. Slide novo — "Concorrência & Posicionamento" (posição 6, entre Diferencial e Mercado).**
+Pesquisa de mercado (WebSearch/WebFetch) não encontrou nenhuma startup brasileira fazendo
+auditoria de acessibilidade física por IA. Descartados como concorrentes reais: ferramentas de
+acessibilidade digital/web (WCAG/ADA scanners tipo Allyable, EqualWeb — problema diferente, é
+acessibilidade de site, não de prédio) e um projeto acadêmico não-comercial dos EUA
+(ADA-Compliance-Scanner-iOS, trabalho final de disciplina, sem tração nem financiamento).
+Encontrado um concorrente direto real: **Vision Access AI** (Katowice, Polônia —
+visionaccess.ai), com a mesma proposta central — foto/vídeo vira medida por IA de rampas e outras
+características de acessibilidade, gerando relatório de conformidade e mapa público — financiada
+por programas poloneses (PARP, Top 10 Incredibles Program, 2º lugar no Startup Mine), ~300 locais
+mapeados, mas focada no mercado polonês, sem qualquer ligação com NBR 9050 ou Habite-se no
+Brasil. Posicionamento escolhido: honesto sobre a existência do concorrente, mas virando isso a
+favor — "não somos os únicos com a ideia, somos os primeiros pra NBR 9050, no Brasil". O slide
+tem três cards (Substituto = consultoria manual, Alternativa = IA genérica tipo ChatGPT,
+Concorrência direta = Vision Access AI) reaproveitando dados já verificados em slides anteriores
+(preço da consultoria manual do card "Modelo de negócio" do slide Mercado; os 48,8% de acurácia
+em raciocínio espacial do estudo "Mind the Gap" 2025, já citado no slide Diferencial) — nenhuma
+fonte nova nesses dois cards, só a da Vision Access AI. Uma primeira versão do card de
+concorrência direta usava "1 achado" como estatística de destaque, o que soava ambíguo (parecia
+"1 concorrente encontrado", não "zero no Brasil") — corrigido para "Zero" com o complemento
+"concorrentes atuando no Brasil pra NBR 9050 — o mais próximo fica na Polônia".
+
+**4. Slide "Mercado" — rótulo B2B2G e meta de crescimento.** O card "Modelo de negócio" ganhou o
+sufixo "· B2B E B2B2G", deixando explícito que o modelo cobre tanto profissional/escritório
+quanto contrato institucional/governo. Um bloco "Crescimento" foi inserido no espaço livre
+abaixo do funil TAM/SAM/SOM: meta de ano 2 é dobrar a base em SC (~100 profissionais, ~R$180
+mil/ano) e abrir o primeiro estado vizinho. As duas adições ficaram só no visual — a fala deste
+slide não mudou, para não pesar mais no tempo total.
+
+**5. Renumeração.** `TOTAL_SLIDES` foi de 8 para 9, com o slide de Concorrência entrando na
+posição 6 e todos os `pageNum()` das páginas seguintes renumerados (Mercado 6→7, Próximos passos
+7→8, QR 8→9). Conferido visualmente que a numeração ("01/09" a "09/09") está correta em todas as
+páginas.
+
+**Tempo de fala — corte deliberado.** A primeira versão de todas as mudanças somava 550 palavras
+nas notas de fala (≈3min49 a 144 palavras/min) — quase 35 segundos acima da rodada anterior (467
+palavras, ≈3min05–3min20). A maior parte do aumento vinha do slide novo de Concorrência (55
+palavras na primeira versão) e do reforço do Problema (de 90 para 118 palavras). Foram feitos
+dois cortes, no mesmo espírito da nona/décima primeira rodadas (cortar frase redundante, manter o
+dado): a fala da Concorrência caiu de 55 para 35 palavras, deixando só a ideia central e confiando
+no conteúdo visual dos cards para o resto; a fala do Problema caiu de 118 para 84 palavras,
+cortando repetições ("isso não é um nice-to-have: é analgésico" → "é analgésico"; "e tem um custo
+real nisso" → "isso custa"; a repetição do "1:7 mil" via "quadro previsto seria o dobro" foi
+removida por já estar implícita na proporção). Resultado final: **496 palavras, ≈3min18–3min27**
+— cerca de 15 a 20 segundos acima do teto histórico de ~3min20, mas o mínimo possível sem cortar
+conteúdo que o checklist da banca pedia explicitamente. Os outros seis blocos de fala (Capa, Quem
+somos, Plataforma, Diferencial, Mercado, Próximos passos, QR) ficaram idênticos à rodada
+anterior — as adições de conteúdo nesses slides (B2B2G, Crescimento, parceiros vs. clientes)
+foram deliberadamente mantidas só no visual, sem entrar na fala.
+
+**QA.** `node build.js` sem erro, `validate.py` com "All validations PASSED!", conversão para PDF
+e render de todas as 9 páginas em JPG, inspeção visual página a página (sem sobreposição, sem
+artefato de render, numeração sequencial correta) e `markitdown` sobre o `.pptx` final sem
+placeholder, typo ou referência solta (por exemplo, nenhuma menção remanescente a "8 slides", e o
+rótulo "MODELO DE NEGÓCIO · B2B E B2B2G" aparece correto e sozinho, sem duplicata do rótulo
+antigo). `roteiro-pitch-axis.md` reescrito por inteiro para bater com a nova estrutura de 9
+slides, incluindo a contagem de palavras final e a nota do corte de tempo de fala.
+
+## Décima quarta rodada de revisão (set/2026) — fotos reais da equipe, funil de mercado, prints reais do app, inclinômetro e piso tátil
+
+**Pedido.** A partir do deck de 9 slides da rodada anterior, a Vitória pediu quatro mudanças
+visuais concretas, com fotos e prints reais em anexo: (1) fotos da equipe no slide "Quem somos",
+com impacto; (2) o funil de TAM/SAM/SOM em formato de funil de verdade, não uma lista de cards;
+(3) trocar os prints simulados do app por capturas reais (tela "Fotos do local" e tela do laudo),
+em formato de celular, e incluir uma representação visual do inclinômetro e da leitura do piso
+tátil no mesmo slide da plataforma, removendo o bloco "Baseado na norma" para abrir espaço; e (4)
+garantir que a fala tocasse em cinco pontos de valor que ainda não estavam explícitos: resolver na
+prática os problemas do slide 2 (barateia pra prefeitura, facilita a vida do profissional que
+audita muitos locais), o sistema ficar mais inteligente com o uso, expansão futura para
+engenharia, o laudo seguir o código de obras de cada cidade (além da NBR nacional), e o plano de
+ação priorizado com melhorias pequenas e urgentes.
+
+**Composição do time — confirmada antes de mexer no slide.** O slide "Quem somos" citava, desde
+rodadas bem anteriores, "duas desenvolvedoras de software e um arquiteto e urbanista" (3 pessoas).
+As fotos enviadas nesta rodada eram só de 2 pessoas (Vitória e Marcos). Em vez de presumir,
+perguntei diretamente antes de redesenhar: confirmado que a equipe é só os 2 fundadores. O texto e
+a fala do slide foram corrigidos para não citar uma terceira pessoa que não existe — o tipo de
+correção que este documento trata como prioridade (nunca deixar uma imprecisão factual entrar no
+pitch, mesmo uma pequena, mesmo vinda de rodadas antigas).
+
+**1. Slide "Quem somos" — redesenhado com fotos.** Os bullets de cargo sem foto viraram 2 cards
+lado a lado (função nova `teamCard()`): foto circular (`rounding: true`), nome, cargo com um
+marcador ciano, e credenciais. Vitória Maria — Desenvolvedora de Software — premiada em hackathons
+internacionais, mais de 5 anos na área. Marcos Vitalis — Arquiteto e Urbanista — formado pela
+Univali (nome oficial da universidade corrigido a partir do material de referência enviado, que
+tinha "Univalli"), renderização/interiores/fachada. O bloco "Como validamos" e a nota "parceiros
+de validação, não clientes pagantes" (da décima terceira rodada) foram mantidos, só reposicionados
+abaixo dos cards — nenhum conteúdo de validação foi perdido, e a coluna de 4 badges de validação à
+direita (APAE, formulários, entrevistas, engenheira civil) não mudou.
+
+**2. Slide "Mercado" — funil de verdade.** Os 3 cards retangulares de TAM/SAM/SOM (mesma largura)
+viraram 3 barras centralizadas de largura decrescente (5,6in → 4,55in → 3,5in), empilhadas com
+quase nenhum espaço entre si — lê visualmente como um funil, ao contrário da lista de antes. O
+nível SOM (meta do ano 1, a métrica mais próxima de virar realidade) ganhou destaque com borda
+âmbar. Nenhum número mudou, só o formato do contêiner. O bloco "Crescimento" (da rodada anterior)
+ganhou a menção à expansão para engenharia, tanto no texto visual quanto na fala.
+
+**3. Slide "A plataforma" — reconstruído com material real.** Os dois mockups de celular trocaram
+as imagens simuladas (`tela-00-captura.png`) por prints reais do app enviados pela Vitória: a tela
+"Fotos do local" (captura guiada) e a tela do laudo em PDF completo — ambos dentro da mesma
+moldura de celular já usada no resto do deck (`phoneMock()`), como pedido ("como se estivesse
+mostrando em um celular"). O bloco "Baseado na norma" (tabela de inclinação da NBR 9050, com o
+badge que evitava reproduzir o logo da ABNT) foi removido por completo, como pedido. No espaço
+aberto entrou um card "Como medimos", com dois exemplos lado a lado: um desenho técnico do
+inclinômetro (função nova `drawInclinometer()` — perfil de rampa em triângulo retângulo, linha de
+referência tracejada, ponto de sensor em âmbar e leitura "i ≤ 8,33%"; é uma ilustração do conceito,
+não uma foto real, deixado explícito no design) e o crop real enviado pela Vitória mostrando os
+círculos de amostragem de contraste no piso tátil (exibido via função nova `imageCard()`, que
+ajusta a imagem ao espaço disponível sem distorcer). A informação que estava no bloco removido —
+que os limites vêm direto da norma, nunca estimados pela IA — continua coberta pelo resto do slide
+e pela fala.
+
+**4. Cinco pontos de valor novos — onde entraram.** Os quatro primeiros foram para a fala do slide
+"A plataforma" (mais próximo de explicar o que o produto faz): a NBR 9050 + código de obras de
+cada cidade; o plano de ação priorizado com as melhorias mais urgentes primeiro; o custo menor pra
+prefeitura e o ganho de tempo pro profissional que audita muitos locais de uma vez; e o sistema
+ficando mais inteligente com o uso. O quinto (expansão para engenharia) foi para o slide
+"Mercado", tanto no bloco visual "Crescimento" quanto na fala, por ser um ponto de crescimento de
+mercado, não de capacidade de produto.
+
+**Tempo de fala.** A versão inicial com todos os pontos novos chegou a 541 palavras (≈3min45 a
+144 palavras/min) — quase 45 segundos acima da décima terceira rodada (496 palavras). Cortado nos
+dois blocos que cresceram mais: a fala da Plataforma caiu de 94 para 76 palavras (cortando
+repetições como "pronto para assinar" duplicado e "de uma vez" redundante) e a do Mercado caiu de
+84 para 79. Resultado final: **518 palavras, ≈3min27–3min36** — 10 a 20 segundos acima do teto da
+rodada anterior, mas o mínimo possível sem deixar de cobrir os cinco pontos que a Vitória pediu
+explicitamente para garantir que a fala tocasse. Os outros cinco blocos de fala (Capa, Diferencial,
+Concorrência, Próximos passos, QR) ficaram idênticos à rodada anterior.
+
+**QA.** `node build.js` sem erro, `validate.py` com "All validations PASSED!", conversão para PDF
+e render de todas as 9 páginas em JPG, inspeção visual página a página — os 3 slides redesenhados
+(Quem somos, Plataforma, Mercado) sem sobreposição, com o funil/cards/inclinômetro lendo como
+pretendido, e as 6 páginas não tocadas nesta rodada seguem idênticas. `markitdown` sobre o `.pptx`
+final sem placeholder, typo ou referência solta. `roteiro-pitch-axis.md` reescrito por inteiro para
+bater com a fala ajustada, incluindo a contagem de palavras final e o detalhe dos cortes.

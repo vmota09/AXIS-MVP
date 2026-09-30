@@ -95,36 +95,181 @@ class Banco:
             for coluna in self._colunas_faltando(con):
                 con.execute(f"ALTER TABLE auditorias ADD COLUMN {coluna} TEXT")
 
-            # Usuários. Uma tabela, três colunas, sem papéis nem permissões —
-            # ver a doutrina em `app/contas.py`. A senha nunca é guardada,
-            # apenas o hash scrypt com sal próprio.
-            con.execute("""CREATE TABLE IF NOT EXISTS usuarios (
-                usuario TEXT PRIMARY KEY,
+            # Usuários. O identificador é o e-mail (verificado pelo link de
+            # cadastro). Sem papéis nem permissões — ver a doutrina em
+            # `app/contas.py`. A senha nunca é guardada, apenas o hash scrypt
+            # com sal próprio. `organizacao` é opcional (escritório/instituição
+            # a que a pessoa pertence).
+            #
+            # MIGRAÇÃO DE BANCO LEGADO: a versão anterior tinha a tabela com
+            # `usuario` como PK (login mínimo, sem e-mail). `ADD COLUMN` não
+            # renomeia coluna nem troca PK, então um banco antigo precisa ser
+            # RECONSTRUÍDO: cria a tabela nova, copia `usuario` -> `email`
+            # (o identificador antigo passa a ser o e-mail e é dado como
+            # verificado, pois era conta que já entrava), e substitui a antiga.
+            # Sem isto, o app quebra no primeiro acesso a um banco pré-e-mail —
+            # inclusive o banco do celular do auditor.
+            self._migrar_usuarios_legado(con)
+            inteiro = "INTEGER" if self.motor == "postgres" else "INTEGER"
+            con.execute(f"""CREATE TABLE IF NOT EXISTS usuarios (
+                email TEXT PRIMARY KEY,
+                nome TEXT,
+                organizacao TEXT,
                 senha_hash TEXT NOT NULL,
+                email_verificado {inteiro} NOT NULL DEFAULT 0,
                 criado_em TEXT NOT NULL
             )""")
+            for coluna, tipo in self._colunas_usuario_faltando(con):
+                con.execute(
+                    f"ALTER TABLE usuarios ADD COLUMN {coluna} {tipo}")
         return self
+
+    def _colunas_da_tabela(self, con, tabela: str) -> set[str]:
+        if self.motor == "postgres":
+            return {l[0] for l in con.execute(
+                f"SELECT column_name FROM information_schema.columns "
+                f"WHERE table_name = {self._ph}", (tabela,)).fetchall()}
+        return {l[1] for l in con.execute(
+            f"PRAGMA table_info({tabela})").fetchall()}
+
+    def _migrar_usuarios_legado(self, con) -> None:
+        """Reconstrói a tabela `usuarios` antiga (PK `usuario`) na nova (`email`).
+
+        Só age quando a tabela existe, tem `usuario` e NÃO tem `email`. Copia
+        cada login antigo como e-mail já verificado, preservando o hash da
+        senha e a data de criação, e traz `nome`/`organizacao` se o banco
+        intermediário já os tinha. Idempotente: depois de migrar, a condição
+        deixa de ser verdadeira.
+        """
+        cols = self._colunas_da_tabela(con, "usuarios")
+        if not cols or "usuario" not in cols or "email" in cols:
+            return
+        tem_nome = "nome" in cols
+        tem_org = "organizacao" in cols
+        con.execute("ALTER TABLE usuarios RENAME TO usuarios_legado")
+        tipo_int = "INTEGER"
+        con.execute(f"""CREATE TABLE usuarios (
+            email TEXT PRIMARY KEY,
+            nome TEXT,
+            organizacao TEXT,
+            senha_hash TEXT NOT NULL,
+            email_verificado {tipo_int} NOT NULL DEFAULT 0,
+            criado_em TEXT NOT NULL
+        )""")
+        col_nome = "nome" if tem_nome else "NULL"
+        col_org = "organizacao" if tem_org else "NULL"
+        # Login antigo vira e-mail e já entra como verificado: era uma conta
+        # que a equipe criou no servidor e que já autenticava.
+        con.execute(
+            f"INSERT INTO usuarios "
+            f"(email, nome, organizacao, senha_hash, email_verificado, criado_em) "
+            f"SELECT usuario, {col_nome}, {col_org}, senha_hash, 1, criado_em "
+            f"FROM usuarios_legado")
+        con.execute("DROP TABLE usuarios_legado")
 
     # -- usuários ----------------------------------------------------------
 
-    def criar_usuario(self, usuario: str, senha_hash: str) -> None:
-        """Cadastra ou troca a senha. Não há cadastro aberto: quem chama é a
-        ferramenta de linha de comando, nunca um endpoint."""
-        valores = (usuario, senha_hash,
-                   datetime.now().isoformat(timespec="seconds"))
-        marcas = ",".join([self._ph] * 3)
+    COLUNAS_USUARIO = (
+        ("email", "TEXT"), ("nome", "TEXT"), ("organizacao", "TEXT"),
+        ("senha_hash", "TEXT"), ("email_verificado", "INTEGER"),
+        ("criado_em", "TEXT"),
+    )
+
+    def _colunas_usuario_faltando(self, con) -> list[tuple[str, str]]:
+        """Colunas de perfil que um banco intermediário ainda não tem."""
+        existentes = self._colunas_da_tabela(con, "usuarios")
+        # `email`/`senha_hash`/`criado_em` já vêm do CREATE; só as novas.
+        novas = (("nome", "TEXT"), ("organizacao", "TEXT"),
+                 ("local_atuacao", "TEXT"),
+                 ("email_verificado", "INTEGER"))
+        return [(c, t) for c, t in novas if c not in existentes]
+
+    def criar_usuario(self, email: str, senha_hash: str, *,
+                      nome: str | None = None, organizacao: str | None = None,
+                      local_atuacao: str | None = None,
+                      verificado: bool | None = None) -> None:
+        """Cadastra um usuário novo, ou atualiza a senha/perfil de um existente.
+
+        Reenviar o mesmo e-mail sobrescreve a senha (é como a CLI troca a senha
+        e como a redefinição grava a nova). `nome`/`organizacao`/`verificado`
+        só sobrescrevem quando passados — na troca de senha eles vêm ausentes,
+        e o perfil e o estado de verificação são preservados via COALESCE. Isso
+        importa: sem preservar, redefinir a senha (que não passa `verificado`)
+        derrubaria a verificação de uma conta já confirmada.
+        """
+        agora = datetime.now().isoformat(timespec="seconds")
+        # `email_verificado` é NOT NULL — não pode ir NULL no VALUES, e o
+        # SQLite valida a constraint sobre o valor proposto antes de resolver
+        # o ON CONFLICT. Então, quando `verificado` não foi passado (troca de
+        # senha, redefinição), preservamos o valor atual — 0 para conta nova.
+        # É isso que impede uma redefinição de senha de derrubar a verificação.
+        if verificado is None:
+            atual = self.usuario(email)
+            ver = 1 if (atual and atual["email_verificado"]) else 0
+        else:
+            ver = 1 if verificado else 0
+        valores = (email, nome, organizacao, local_atuacao, senha_hash, ver, agora)
+        marcas = ",".join([self._ph] * 7)
         with self._conexao() as con:
             con.execute(
-                f"INSERT INTO usuarios (usuario, senha_hash, criado_em) "
-                f"VALUES ({marcas}) ON CONFLICT (usuario) DO UPDATE SET "
-                f"senha_hash=EXCLUDED.senha_hash", valores)
+                f"INSERT INTO usuarios "
+                f"(email, nome, organizacao, local_atuacao, senha_hash, "
+                f"email_verificado, criado_em) VALUES ({marcas}) "
+                f"ON CONFLICT (email) DO UPDATE SET "
+                f"senha_hash=EXCLUDED.senha_hash, "
+                f"nome=COALESCE(EXCLUDED.nome, usuarios.nome), "
+                f"organizacao=COALESCE(EXCLUDED.organizacao, usuarios.organizacao), "
+                f"local_atuacao=COALESCE(EXCLUDED.local_atuacao, usuarios.local_atuacao), "
+                f"email_verificado=EXCLUDED.email_verificado", valores)
 
-    def hash_do_usuario(self, usuario: str) -> str | None:
+    def hash_do_usuario(self, email: str) -> str | None:
         with self._conexao() as con:
             linha = con.execute(
-                f"SELECT senha_hash FROM usuarios WHERE usuario = {self._ph}",
-                (usuario,)).fetchone()
+                f"SELECT senha_hash FROM usuarios WHERE email = {self._ph}",
+                (email,)).fetchone()
         return linha[0] if linha else None
+
+    def usuario(self, email: str) -> dict | None:
+        """Perfil completo (sem o hash da senha), ou None se não existe."""
+        with self._conexao() as con:
+            linha = con.execute(
+                f"SELECT email, nome, organizacao, local_atuacao, "
+                f"email_verificado, criado_em "
+                f"FROM usuarios WHERE email = {self._ph}", (email,)).fetchone()
+        if not linha:
+            return None
+        return {"email": linha[0], "nome": linha[1], "organizacao": linha[2],
+                "local_atuacao": linha[3], "email_verificado": bool(linha[4]),
+                "criado_em": linha[5]}
+
+    def marcar_verificado(self, email: str) -> None:
+        with self._conexao() as con:
+            con.execute(
+                f"UPDATE usuarios SET email_verificado = 1 "
+                f"WHERE email = {self._ph}", (email,))
+
+    def atualizar_perfil(self, email: str, *, nome: str | None = None,
+                         organizacao: str | None = None,
+                         local_atuacao: str | None = None) -> None:
+        """Edita nome, organização e local de atuação. String vazia limpa;
+        None deixa como está."""
+        campos, valores = [], []
+        if nome is not None:
+            campos.append(f"nome = {self._ph}")
+            valores.append(nome or None)
+        if organizacao is not None:
+            campos.append(f"organizacao = {self._ph}")
+            valores.append(organizacao or None)
+        if local_atuacao is not None:
+            campos.append(f"local_atuacao = {self._ph}")
+            valores.append(local_atuacao or None)
+        if not campos:
+            return
+        valores.append(email)
+        with self._conexao() as con:
+            con.execute(
+                f"UPDATE usuarios SET {', '.join(campos)} "
+                f"WHERE email = {self._ph}", tuple(valores))
 
     def contar_usuarios(self) -> int:
         with self._conexao() as con:
@@ -133,7 +278,7 @@ class Banco:
     def listar_usuarios(self) -> list[str]:
         with self._conexao() as con:
             return [l[0] for l in con.execute(
-                "SELECT usuario FROM usuarios ORDER BY usuario").fetchall()]
+                "SELECT email FROM usuarios ORDER BY email").fetchall()]
 
     def _colunas_faltando(self, con) -> list[str]:
         """Colunas de COLUNAS_COMPLETA que ainda não existem na tabela."""

@@ -25,8 +25,10 @@ def cliente(tmp_path, monkeypatch):
 def logado(cliente):
     c, main = cliente
     from app import contas
-    main.BD.criar_usuario("vitoria", contas.criar_hash("senha-de-teste-123"))
-    r = c.post("/api/login", data={"usuario": "vitoria",
+    main.BD.criar_usuario("vitoria@exemplo.com",
+                          contas.criar_hash("senha-de-teste-123"),
+                          nome="Vitória", verificado=True)
+    r = c.post("/api/login", data={"usuario": "vitoria@exemplo.com",
                                    "senha": "senha-de-teste-123"})
     assert r.status_code == 200
     return c, main
@@ -68,8 +70,11 @@ def test_saude_e_login_ficam_abertos(cliente):
 def test_senha_errada_nao_entra(cliente):
     c, main = cliente
     from app import contas
-    main.BD.criar_usuario("vitoria", contas.criar_hash("senha-de-teste-123"))
-    r = c.post("/api/login", data={"usuario": "vitoria", "senha": "errada"})
+    main.BD.criar_usuario("vitoria@exemplo.com",
+                          contas.criar_hash("senha-de-teste-123"),
+                          verificado=True)
+    r = c.post("/api/login", data={"usuario": "vitoria@exemplo.com",
+                                   "senha": "errada"})
     assert r.status_code == 401
 
 
@@ -77,9 +82,13 @@ def test_mensagem_nao_revela_quem_tem_conta(cliente):
     """Usuário inexistente e senha errada respondem igual."""
     c, main = cliente
     from app import contas
-    main.BD.criar_usuario("vitoria", contas.criar_hash("senha-de-teste-123"))
-    a = c.post("/api/login", data={"usuario": "vitoria", "senha": "errada"})
-    b = c.post("/api/login", data={"usuario": "ninguem", "senha": "errada"})
+    main.BD.criar_usuario("vitoria@exemplo.com",
+                          contas.criar_hash("senha-de-teste-123"),
+                          verificado=True)
+    a = c.post("/api/login", data={"usuario": "vitoria@exemplo.com",
+                                   "senha": "errada"})
+    b = c.post("/api/login", data={"usuario": "ninguem@exemplo.com",
+                                   "senha": "errada"})
     assert a.status_code == b.status_code == 401
     assert a.json() == b.json()
 
@@ -91,7 +100,7 @@ def test_cookie_de_sessao_nao_e_legivel_por_javascript(logado):
     assert any(contas.COOKIE in v for dominio in bruto.values()
                for v in dominio.values())
     # o atributo HttpOnly é o que importa, e vem no Set-Cookie
-    r = c.post("/api/login", data={"usuario": "vitoria",
+    r = c.post("/api/login", data={"usuario": "vitoria@exemplo.com",
                                    "senha": "senha-de-teste-123"})
     assert "httponly" in r.headers["set-cookie"].lower()
 
@@ -101,7 +110,7 @@ def test_cookie_de_sessao_nao_e_legivel_por_javascript(logado):
 def test_logado_acessa_a_auditoria(logado):
     c, _ = logado
     assert c.get("/api/auditorias").status_code == 200
-    assert c.get("/api/sessao").json()["usuario"] == "vitoria"
+    assert c.get("/api/sessao").json()["usuario"] == "vitoria@exemplo.com"
 
 
 def test_sair_encerra_a_sessao(logado):

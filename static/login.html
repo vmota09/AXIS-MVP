@@ -6,36 +6,7 @@
 <meta name="theme-color" content="#101214">
 <title>AXIS — entrar</title>
 <link rel="icon" href="/icons/favicon.ico">
-<style>
-  :root { --grafite:#101214; --ciano:#22d3ee; --erro:#b91c1c; --borda:#d4d8dc; }
-  * { box-sizing:border-box; }
-  body { margin:0; min-height:100dvh; display:flex; align-items:center;
-         justify-content:center; padding:24px; background:#f6f7f9;
-         color:var(--grafite); font:15px/1.5 "IBM Plex Sans",-apple-system,
-         "Segoe UI",Helvetica,Arial,sans-serif; }
-  .cartao { width:100%; max-width:380px; background:#fff; border:1px solid var(--borda);
-            border-radius:14px; padding:28px 24px 24px; }
-  .marca { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
-  .marca img { height:30px; }
-  .marca span { font-size:23px; font-weight:700; letter-spacing:-1px; }
-  .filete { height:3px; background:var(--grafite); position:relative; margin:14px 0 20px; }
-  .filete::after { content:""; position:absolute; right:0; top:0; height:3px;
-                   width:64px; background:var(--ciano); }
-  p.sub { margin:0 0 18px; font-size:13px; color:#64748b; }
-  label { display:block; font-size:12px; font-weight:600; text-transform:uppercase;
-          letter-spacing:.5px; color:#64748b; margin:14px 0 5px; }
-  input { width:100%; padding:12px; font-size:16px; border:1.5px solid var(--borda);
-          border-radius:9px; background:#fff; color:var(--grafite); }
-  input:focus { outline:2px solid var(--grafite); border-color:var(--grafite); }
-  button { width:100%; margin-top:20px; padding:14px; font-size:16px; font-weight:600;
-           border:0; border-radius:9px; background:var(--grafite); color:#fff; }
-  button[disabled] { opacity:.55; }
-  .erro { margin-top:14px; padding:10px 12px; border-left:3px solid var(--erro);
-          background:#fef2f2; color:#7f1d1d; font-size:13.5px; }
-  .oculto { display:none; }
-  .rodape { margin-top:22px; padding-top:14px; border-top:1px solid #eef0f2;
-            font-size:11.5px; color:#94a3b8; }
-</style>
+<link rel="stylesheet" href="/auth.css">
 </head>
 <body>
   <main class="cartao">
@@ -43,13 +14,13 @@
       <img src="/icons/axis-symbol-black.png" alt="">
       <span>AXIS</span>
     </div>
-    <div class="filete"></div>
+    <h1>Entrar</h1>
     <p class="sub">Triagem de acessibilidade segundo a ABNT NBR 9050.</p>
 
     <form id="form" autocomplete="on">
-      <label for="usuario">Usuário</label>
-      <input id="usuario" name="usuario" autocomplete="username"
-             autocapitalize="none" autocorrect="off" required>
+      <label for="usuario">E-mail</label>
+      <input id="usuario" name="usuario" type="email" autocomplete="username"
+             autocapitalize="none" autocorrect="off" inputmode="email" required>
 
       <label for="senha">Senha</label>
       <input id="senha" name="senha" type="password"
@@ -59,20 +30,19 @@
       <div id="erro" class="erro oculto"></div>
     </form>
 
+    <div class="links">
+      <a href="/cadastrar">Criar conta</a>
+      <a href="/recuperar">Esqueci minha senha</a>
+    </div>
+
     <div class="rodape" id="rodape"></div>
   </main>
 
 <script>
 const $ = id => document.getElementById(id);
 
-// Sem conta nenhuma cadastrada, entrar é impossível — e o usuário precisa
-// saber disso em vez de achar que errou a senha.
 fetch('/api/sessao').then(r => r.json()).then(s => {
   if (s.autenticado) { location.href = '/'; return; }
-  $('rodape').textContent = s.ha_usuarios
-    ? 'Acesso restrito. Fale com a equipe AXIS para obter uma conta.'
-    : 'Nenhuma conta cadastrada ainda. Crie a primeira no servidor com: '
-      + 'python3 ferramentas/usuario.py criar SEU_USUARIO';
 });
 
 $('form').onsubmit = async e => {
@@ -87,7 +57,13 @@ $('form').onsubmit = async e => {
     const r = await fetch('/api/login', { method: 'POST', body: fd });
     if (r.ok) { location.href = '/'; return; }
     const d = await r.json().catch(() => ({}));
-    $('erro').textContent = d.erro || 'Não foi possível entrar.';
+    if (d.email_nao_verificado) {
+      $('erro').innerHTML = 'E-mail ainda não verificado. '
+        + 'Confira sua caixa de entrada, ou '
+        + '<a href="/cadastrar">reenvie o link</a>.';
+    } else {
+      $('erro').textContent = d.erro || 'Não foi possível entrar.';
+    }
     $('erro').classList.remove('oculto');
   } catch (err) {
     $('erro').textContent = 'Sem conexão com o servidor.';

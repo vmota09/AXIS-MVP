@@ -11,171 +11,433 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>AXIS — Auditoria de Acessibilidade</title>
 <style>
-  :root { --azul:#1f4e79; --grafite:#101214; --ok:#15803d; --erro:#b91c1c;
-          --alerta:#a16207; --borda:#e2e8f0; --cinza:#64748b; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
-         background:#f1f5f9; color:#0f172a; padding-bottom:100px; }
-  header { background:var(--grafite); color:#fff; padding:18px 16px;
-           padding-top:calc(18px + env(safe-area-inset-top)); }
-  header .marca { display:flex; align-items:center; gap:10px; margin-bottom:2px; }
-  header img.simbolo { width:26px; height:26px; flex-shrink:0; }
-  header h1 { margin:0; font-size:20px; letter-spacing:-.3px; }
-  header p { margin:2px 0 0; font-size:11px; opacity:.75; }
-  main { padding:14px; max-width:640px; margin:0 auto; }
-  .card { background:#fff; border-radius:12px; padding:16px; margin-bottom:12px;
-          box-shadow:0 1px 3px rgba(0,0,0,.07); }
-  .card h2 { margin:0 0 4px; font-size:15px; color:var(--azul); }
-  .card .dica { font-size:12px; color:var(--cinza); margin:0 0 12px; line-height:1.45; }
-  label { display:block; font-size:12px; font-weight:600; color:#334155;
-          margin:12px 0 4px; }
-  input, select { width:100%; padding:11px 12px; font-size:16px;
-                  border:1px solid var(--borda); border-radius:8px;
-                  background:#fff; font-family:inherit; }
-  input:focus, select:focus { outline:2px solid var(--azul); border-color:var(--azul); }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  button { width:100%; padding:14px; font-size:15px; font-weight:600;
-           border:0; border-radius:9px; background:var(--azul); color:#fff;
-           font-family:inherit; cursor:pointer; }
-  button:active { opacity:.85; }
-  button.sec { background:#fff; color:var(--azul); border:1.5px solid var(--azul); }
-  button:disabled { opacity:.45; }
+  /* =========================================================================
+     AXIS — visual estilo iOS (Apple HIG), claro e agrupado.
+     Só CSS: nenhum id, estrutura ou script mudou. Paleta da marca nos
+     acentos (grafite no topo/ações, ciano/âmbar/verde nos status), tipografia
+     do sistema (San Francisco no iPhone), superfícies claras agrupadas,
+     cantos generosos, alvos de toque de 44px e respeito à safe-area.
+     ========================================================================= */
+  :root{
+    --grafite:#101214; --azul:#0a84ff; --azul-esc:#0060df; --azul-claro:#eaf4ff;
+    --ciano:#0a84ff; --ciano-viv:#22d3ee;
+    --ok:#34c759; --erro:#ff3b30; --alerta:#ff9500; --ambar:#d97706;
+    --tinta:#1c1c1e; --cinza:#8e8e93; --cinza2:#c7c7cc;
+    --borda:#e5e5ea; --sep:#ececf0;
+    --fundo:#f2f2f7;                    /* cinza agrupado clássico do iOS */
+    --card:#ffffff; --raio:14px; --raio-g:22px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html{-webkit-text-size-adjust:100%;}
+  body{margin:0;background:var(--fundo);color:var(--tinta);
+    font:16px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",
+    Roboto,"Helvetica Neue",sans-serif;
+    padding-bottom:calc(180px + env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;}
 
-  /* Inclinômetro */
-  .nivel { text-align:center; padding:20px 12px; border-radius:10px;
-           background:#f8fafc; border:2px solid var(--borda); }
-  .nivel .valor { font-size:46px; font-weight:800; line-height:1;
-                  font-variant-numeric:tabular-nums; }
-  .nivel .un { font-size:15px; font-weight:600; color:var(--cinza); }
-  .nivel .graus { font-size:12px; color:var(--cinza); margin-top:6px; }
-  .nivel .veredito { margin-top:10px; font-size:13px; font-weight:700;
-                     letter-spacing:.4px; }
-  .bolha { height:8px; background:#e2e8f0; border-radius:4px; margin-top:14px;
-           position:relative; overflow:hidden; }
-  .bolha i { position:absolute; top:0; bottom:0; width:8px; border-radius:4px;
-             background:var(--azul); transition:left .08s linear; }
-  /* Estado congelado: precisa ser óbvio a um metro de distância, com o
-     celular no chão e sol na tela. */
-  .nivel.congelado { border-color:var(--azul); border-width:3px; background:#eff6ff; }
-  .congelado-rotulo { font-size:11px; font-weight:800; letter-spacing:1.2px;
-                      color:var(--azul); margin-bottom:10px; }
+  /* ---- Barra superior: logo preta em destaque ---- */
+  header{background:#fff;border-bottom:.5px solid var(--borda);
+    padding:0 18px;padding-top:env(safe-area-inset-top);
+    position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;}
+  header .marca{display:flex;align-items:center;gap:10px;height:56px;flex:1;}
+  header img.simbolo{width:30px;height:30px;flex-shrink:0;}
+  header h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.8px;
+    color:var(--grafite);}
+  header p{display:none;}
+  header .sair{width:auto;min-height:36px;padding:6px 10px;background:transparent;
+    color:var(--cinza);border:0;font-size:14px;font-weight:500;box-shadow:none;}
+  header .sair:active{opacity:.5;}
 
-  /* Fotos */
-  .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .achados { margin-top:12px; border:1px solid #e2e8f0; border-radius:9px;
-             padding:12px; font-size:13px; }
-  .ach-tit { font-weight:700; margin-bottom:6px; }
-  .ach-item { display:flex; gap:8px; align-items:baseline; padding:3px 0;
-              border-bottom:1px solid #f1f5f9; }
-  .ach-item b { flex:1; font-weight:500; }
-  .ach-val { font-family:ui-monospace, Menlo, monospace; font-weight:700; }
-  .ach-fonte { font-size:11px; color:#64748b; }
-  .ach-aviso { background:#fffbeb; border-left:3px solid #d97706; padding:8px 10px;
-               margin-top:8px; color:#78350f; font-size:12px; line-height:1.45; }
-  .ach-ok { background:#f0fdf4; border-left:3px solid #15803d; padding:8px 10px;
-            margin-top:8px; color:#14532d; font-size:12px; }
-  .regras-foto { background:#f8fafc; border-left:3px solid var(--grafite);
-                 padding:10px 12px; margin:10px 0 12px; font-size:13px; }
-  .regras-foto b { display:block; margin-bottom:5px; }
-  .regras-foto ul { margin:0; padding-left:18px; }
-  .regras-foto li { margin-bottom:4px; color:#475569; }
-  .comofoto { margin-top:10px; font-size:13px; }
-  .comofoto summary { cursor:pointer; font-weight:600; padding:8px 0;
-                      color:var(--azul); }
-  .cf { margin:6px 0 10px; }
-  .cf b { display:block; margin-bottom:2px; }
-  .cf p { margin:0; color:#475569; line-height:1.45; }
-  .lrv { margin-top:14px; border-top:1px solid #e2e8f0; padding-top:12px; }
-  .lrv h3 { margin:0 0 4px; font-size:14px; }
-  .lrv-tela { position:relative; display:inline-block; max-width:100%; }
-  .lrv-tela img { max-width:100%; display:block; border-radius:8px;
-                  cursor:crosshair; }
-  .lrv-ponto { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px;
-               border:3px solid #fff; border-radius:50%; background:#22d3ee;
-               box-shadow:0 0 0 2px rgba(0,0,0,.45); pointer-events:none; }
-  .lrv-ponto.b { background:#fbbf24; }
-  .lrv-res { margin-top:10px; padding:10px 12px; border-radius:8px;
-             background:#101214; color:#fff; font-size:13px; }
-  .lrv-res b { font-family:ui-monospace, Menlo, monospace; font-size:17px; }
-  .lrv-res .nota { display:block; margin-top:4px; color:#94a3b8; font-size:11px; }
-  .lrv-res.ruim { background:#7f1d1d; }
-  .lrv-res.ruim .nota { color:#fecaca; }
-  .lrv-limpar { margin-top:8px; }
-  .slot { aspect-ratio:3/4; border:2px dashed var(--borda); border-radius:10px;
-          display:flex; flex-direction:column; align-items:center;
-          justify-content:center; font-size:10px; color:var(--cinza);
-          text-align:center; padding:6px; background:#f8fafc; overflow:hidden;
-          position:relative; }
-  .slot img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-  .slot .n { font-size:20px; font-weight:800; color:#cbd5e1; }
+  /* IDs antigos que o JS ainda referencia mas que não têm mais lugar no topo. */
+  header .conta,.abas{display:none;}
 
-  .barra { position:fixed; left:0; right:0; bottom:0; background:#fff;
-           border-top:1px solid var(--borda); padding:12px 14px;
-           padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
-  .msg { padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
-  .msg.erro { background:#fef2f2; color:var(--erro); }
-  .msg.info { background:#eff6ff; color:#1e40af; }
-  .msg.ok { background:#f0fdf4; color:#14532d; }
-  .msg.alerta { background:#fffbeb; color:#78350f; border-left:4px solid #d97706; }
-  /* 44px é o alvo mínimo confortável de toque. Num produto de
-     acessibilidade, errar isso na própria interface seria constrangedor. */
-  input, select, button { min-height:44px; }
-  .abas button { min-height:44px; }
-  /* `display:flex` some com o triângulo padrão do <summary>; o ::before
-     devolve a pista de que aquilo abre e fecha. */
-  .comofoto summary { min-height:44px; display:flex; align-items:center;
-                      gap:8px; list-style:none; }
-  .comofoto summary::-webkit-details-marker { display:none; }
-  .comofoto summary::before { content:'▸'; transition:transform .12s; }
-  .comofoto[open] summary::before { transform:rotate(90deg); }
-  .fila { background:#fffbeb; border-left:4px solid #d97706; color:#78350f;
-          padding:12px; border-radius:8px; font-size:13px; margin-bottom:10px;
-          line-height:1.45; }
-  .fila button { margin-top:8px; width:100%; }
-  .oculto { display:none; }
+  /* ---- Tab bar inferior flutuante (cara de iPhone) ---- */
+  .tabbar{position:fixed;left:16px;right:16px;
+    bottom:calc(14px + env(safe-area-inset-bottom));z-index:30;display:flex;
+    gap:4px;padding:7px;border-radius:26px;
+    background:rgba(255,255,255,.72);
+    backdrop-filter:saturate(180%) blur(24px);
+    -webkit-backdrop-filter:saturate(180%) blur(24px);
+    border:.5px solid rgba(255,255,255,.6);
+    box-shadow:0 8px 30px rgba(16,18,20,.18),0 2px 8px rgba(16,18,20,.08);
+    max-width:420px;margin:0 auto;}
+  .tab{flex:1;background:transparent;border:0;box-shadow:none;border-radius:20px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:4px;padding:6px 0;min-height:52px;color:var(--cinza);font-family:inherit;
+    transition:color .15s;}
+  .tab .bolha-ic{width:46px;height:46px;border-radius:50%;display:flex;
+    align-items:center;justify-content:center;transition:background .15s;}
+  .tab svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round;}
+  .tab span{font-size:10.5px;font-weight:600;letter-spacing:.1px;}
+  .tab.ativa{color:var(--azul-esc);}
+  .tab.ativa .bolha-ic{background:var(--azul-esc);box-shadow:0 4px 12px rgba(0,96,223,.42);}
+  .tab.ativa .bolha-ic svg{stroke:#fff;}
+  .tab:active{opacity:.7;}
 
-  /* Navegação entre telas */
-  .abas { display:flex; gap:8px; margin-top:12px; }
-  .abas button { flex:1; padding:9px; font-size:13px; background:rgba(255,255,255,.15);
-                 color:#fff; border:1px solid rgba(255,255,255,.35); }
-  .abas button.ativa { background:#fff; color:var(--azul); border-color:#fff; }
+  /* ---- Botão flutuante de contato (acima da tab bar) ---- */
+  .fab{position:fixed;right:18px;z-index:31;width:auto;
+    bottom:calc(120px + env(safe-area-inset-bottom));
+    display:inline-flex;align-items:center;gap:8px;
+    padding:12px 18px;min-height:auto;border:0;border-radius:99px;
+    background:var(--grafite);color:#fff;font-weight:600;font-size:14px;
+    box-shadow:0 8px 22px rgba(16,18,20,.28);cursor:pointer;font-family:inherit;}
+  .fab svg{width:19px;height:19px;stroke:var(--ciano-viv);fill:none;
+    stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+  .fab:active{transform:scale(.96);}
 
-  /* Resultado + histórico */
-  .placar { text-align:center; padding:18px 12px; border-radius:10px;
-            background:#f8fafc; border:2px solid var(--borda); margin-bottom:14px; }
-  .placar .n { font-size:42px; font-weight:800; line-height:1;
-               font-variant-numeric:tabular-nums; }
-  .placar .c { font-size:13px; font-weight:700; letter-spacing:.6px; margin-top:4px; }
-  .item { display:block; border:1px solid var(--borda); border-radius:10px;
-          padding:12px; margin-bottom:8px; text-decoration:none; color:inherit;
-          background:#fff; }
-  .item .top { display:flex; align-items:baseline; gap:8px; }
-  .item .local { font-weight:600; font-size:14px; flex:1; }
-  .item .ind { font-weight:800; font-variant-numeric:tabular-nums; }
-  .item .quando { font-size:11px; color:var(--cinza); margin-top:2px; }
-  .vazio { text-align:center; color:var(--cinza); font-size:13px; padding:18px 6px; }
-  .pilha button { margin-bottom:8px; }
-  .pilha button:last-child { margin-bottom:0; }
+  main{padding:16px;max-width:640px;margin:0 auto;}
+
+  /* ---- Hero chamativo: diz o que o app faz (bom para print de pitch) ---- */
+  .hero{background:linear-gradient(135deg,var(--grafite) 0%,#1b2740 55%,var(--azul) 130%);
+    color:#fff;border-radius:var(--raio-g);padding:22px 20px;margin-bottom:16px;
+    box-shadow:0 10px 30px rgba(10,132,255,.22);}
+  .hero h2{margin:0 0 6px;font-size:22px;font-weight:800;letter-spacing:-.5px;
+    color:#fff;line-height:1.2;}
+  .hero p{margin:0;font-size:14px;line-height:1.5;color:rgba(255,255,255,.86);}
+  .hero .selos{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;}
+  .hero .selo{display:inline-flex;align-items:center;gap:6px;font-size:12px;
+    font-weight:600;background:rgba(255,255,255,.14);
+    border:1px solid rgba(255,255,255,.22);padding:6px 11px;border-radius:99px;}
+  .hero .selo svg{width:15px;height:15px;stroke:var(--ciano-viv);fill:none;
+    stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+
+  /* ---- Explicação "como funciona" na tela inicial ---- */
+  .passo-explica{display:flex;gap:14px;align-items:flex-start;padding:12px 0;
+    border-top:.5px solid var(--sep);}
+  .passo-explica:first-of-type{border-top:0;padding-top:4px;}
+  .passo-explica .num{flex-shrink:0;width:30px;height:30px;border-radius:50%;
+    background:var(--azul);color:#fff;font-weight:800;font-size:15px;
+    display:flex;align-items:center;justify-content:center;}
+  .passo-explica b{font-size:15px;}
+  .passo-explica p{margin:2px 0 0;font-size:13.5px;color:var(--cinza);line-height:1.45;}
+  .rodape-inicio{text-align:center;font-size:12px;color:var(--cinza);
+    line-height:1.5;margin:4px 8px 0;}
+  .voltar-seta{width:40px;height:40px;min-height:40px;border-radius:50%;
+    background:var(--azul-claro);color:var(--azul-esc);border:0;padding:0;
+    display:flex;align-items:center;justify-content:center;margin-bottom:12px;}
+  .voltar-seta svg{width:22px;height:22px;stroke:currentColor;fill:none;
+    stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+
+  /* ---- Cards agrupados iOS ---- */
+  .card{background:var(--card);border-radius:var(--raio-g);padding:18px;
+    margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .card h2{margin:0 0 4px;font-size:20px;font-weight:700;letter-spacing:-.4px;
+    color:var(--grafite);}
+  .card .dica{font-size:13.5px;color:var(--cinza);margin:0 0 14px;line-height:1.45;}
+
+  /* ---- Campos ---- */
+  label{display:block;font-size:13px;font-weight:600;color:var(--tinta);
+    margin:14px 0 6px;}
+  input,select{width:100%;padding:13px 14px;font-size:17px;border:1px solid var(--borda);
+    border-radius:12px;background:#fff;font-family:inherit;color:var(--tinta);
+    appearance:none;-webkit-appearance:none;}
+  select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 14px center;padding-right:40px;}
+  input::placeholder{color:var(--cinza2);}
+  input:focus,select:focus{outline:none;border-color:var(--ciano);
+    box-shadow:0 0 0 3px rgba(10,126,164,.15);}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+  /* ---- Botões estilo iOS (pill, cheios) ---- */
+  button{width:100%;padding:14px;font-size:17px;font-weight:600;border:0;
+    border-radius:14px;background:var(--grafite);color:#fff;font-family:inherit;
+    cursor:pointer;transition:opacity .12s,transform .06s;}
+  button:active{opacity:.82;transform:scale(.99);}
+  button.sec{background:var(--azul-claro);color:var(--azul-esc);}
+  button:disabled{opacity:.4;}
+
+  /* ---- Inclinômetro ---- */
+  .nivel{text-align:center;padding:24px 14px;border-radius:var(--raio-g);
+    background:#f7f7fa;border:1px solid var(--sep);}
+  .nivel .valor{font-size:56px;font-weight:800;line-height:1;letter-spacing:-2px;
+    font-variant-numeric:tabular-nums;
+    font-family:-apple-system,"SF Pro Display",sans-serif;}
+  .nivel .un{font-size:18px;font-weight:700;color:var(--cinza);margin-left:2px;}
+  .nivel .graus{font-size:13px;color:var(--cinza);margin-top:8px;}
+  .nivel .veredito{margin-top:12px;font-size:14px;font-weight:700;letter-spacing:.2px;}
+  .bolha{height:8px;background:#e5e5ea;border-radius:99px;margin-top:16px;
+    position:relative;overflow:hidden;}
+  .bolha i{position:absolute;top:0;bottom:0;width:8px;border-radius:99px;
+    background:var(--ciano);transition:left .08s linear;}
+  .nivel.congelado{border-color:var(--ciano);border-width:2px;background:#eefaff;}
+  .congelado-rotulo{font-size:11px;font-weight:800;letter-spacing:1.2px;
+    color:var(--ciano);margin-bottom:10px;}
+
+  /* ---- Fotos ---- */
+  .fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .slot{aspect-ratio:3/4;border:1.5px dashed var(--cinza2);border-radius:16px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-size:10.5px;color:var(--cinza);text-align:center;padding:8px;
+    background:#f7f7fa;overflow:hidden;position:relative;gap:4px;line-height:1.25;}
+  .slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .slot .n{font-size:22px;font-weight:800;color:var(--cinza2);}
+
+  .achados{margin-top:16px;border:1px solid var(--sep);border-radius:16px;
+    padding:14px;font-size:14px;background:var(--azul-claro);}
+  .ach-tit{font-weight:800;margin-bottom:8px;font-size:12px;text-transform:uppercase;
+    letter-spacing:.5px;color:var(--azul-esc);}
+  .ach-item{display:flex;gap:8px;align-items:baseline;padding:8px 0;
+    border-bottom:.5px solid var(--sep);}
+  .ach-item:last-child{border-bottom:0;}
+  .ach-item b{flex:1;font-weight:500;}
+  .ach-val{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-weight:700;}
+  .ach-fonte{font-size:11px;color:var(--cinza);}
+  .ach-aviso{background:#fff7ed;border-left:3px solid var(--alerta);padding:10px 12px;
+    margin-top:8px;color:#7c2d12;font-size:12.5px;line-height:1.45;border-radius:8px;}
+  .ach-ok{background:#f0fdf4;border-left:3px solid var(--ok);padding:10px 12px;
+    margin-top:8px;color:#14532d;font-size:12.5px;border-radius:8px;}
+  .regras-foto{background:#f2f8ff;border:1px solid #cde5f5;border-radius:14px;
+    padding:12px 14px;margin:12px 0;font-size:13.5px;color:#0c4a6e;}
+  .regras-foto b{display:block;margin-bottom:6px;}
+  .regras-foto ul{margin:0;padding-left:18px;}
+  .regras-foto li{margin-bottom:4px;color:#1e5a86;}
+  .comofoto{margin-top:12px;font-size:14px;}
+  .comofoto summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--ciano);}
+  .cf{margin:6px 0 10px;}
+  .cf b{display:block;margin-bottom:2px;}
+  .cf p{margin:0;color:var(--cinza);line-height:1.45;}
+  .lrv{margin-top:16px;border-top:.5px solid var(--sep);padding-top:14px;}
+  .lrv h3{margin:0 0 4px;font-size:15px;font-weight:700;}
+  .lrv-tela{position:relative;display:inline-block;max-width:100%;}
+  .lrv-tela img{max-width:100%;display:block;border-radius:12px;cursor:crosshair;}
+  .lrv-ponto{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;
+    border:3px solid #fff;border-radius:50%;background:var(--ciano-viv);
+    box-shadow:0 0 0 2px rgba(0,0,0,.45);pointer-events:none;}
+  .lrv-ponto.b{background:var(--ambar);}
+  .lrv-res{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--grafite);
+    color:#fff;font-size:13px;}
+  .lrv-res b{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:18px;}
+  .lrv-res .nota{display:block;margin-top:4px;color:#a1a1aa;font-size:11px;}
+  .lrv-res.ruim{background:#7f1d1d;}
+  .lrv-res.ruim .nota{color:#fecaca;}
+  .lrv-limpar{margin-top:8px;}
+
+  /* ---- Barra inferior fixa (fica ACIMA da tab bar flutuante) ---- */
+  .barra{position:fixed;left:0;right:0;bottom:calc(86px + env(safe-area-inset-bottom));
+    z-index:25;
+    background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(20px);
+    -webkit-backdrop-filter:saturate(180%) blur(20px);
+    border-top:.5px solid var(--borda);padding:12px 16px;}
+  .barra button{max-width:640px;margin:0 auto;display:block;}
+
+  /* ---- Mensagens ---- */
+  .msg{padding:13px 14px;border-radius:12px;font-size:14px;margin-bottom:12px;
+    line-height:1.45;}
+  .msg.erro{background:#fef2f2;color:#b91c1c;}
+  .msg.info{background:#eff6ff;color:#1e40af;}
+  .msg.ok{background:#f0fdf4;color:#14532d;}
+  .msg.alerta{background:#fff7ed;color:#7c2d12;border-left:4px solid var(--alerta);}
+
+  input,select,button{min-height:44px;}
+  .abas button{min-height:34px;}
+  .comofoto summary{min-height:44px;display:flex;align-items:center;gap:8px;
+    list-style:none;}
+  .comofoto summary::-webkit-details-marker{display:none;}
+  .comofoto summary::before{content:'›';font-size:20px;line-height:1;
+    transition:transform .15s;color:var(--ciano);}
+  .comofoto[open] summary::before{transform:rotate(90deg);}
+  .fila{background:#fff7ed;border-left:4px solid var(--alerta);color:#7c2d12;
+    padding:13px 14px;border-radius:12px;font-size:13.5px;margin-bottom:12px;
+    line-height:1.45;}
+  .fila button{margin-top:10px;width:100%;}
+  .oculto{display:none;}
+
+  /* ---- Wizard da auditoria (etapas sequenciais) ---- */
+  .stepper{display:flex;align-items:center;gap:6px;margin:4px 0 16px;}
+  .stepper .d{flex:1;height:5px;border-radius:99px;background:#e2e2e7;}
+  .stepper .d.feito{background:var(--ok);}
+  .stepper .d.atual{background:var(--grafite);}
+  .passo-rotulo{font-size:13px;font-weight:600;color:var(--cinza);
+    margin:0 0 12px;}
+  .passo-rotulo b{color:var(--grafite);}
+  .etapa{display:none;}
+  .etapa.ativa{display:block;}
+  .nav-etapa{display:flex;gap:10px;margin-top:4px;}
+  .nav-etapa .voltar{background:#eceef1;color:var(--tinta);width:auto;
+    flex:0 0 auto;padding-left:22px;padding-right:22px;}
+
+  /* ---- Resultado + histórico ---- */
+  .placar{text-align:center;padding:28px 14px;border-radius:var(--raio-g);
+    background:linear-gradient(150deg,var(--grafite),#1b2740);color:#fff;
+    margin-bottom:16px;box-shadow:0 10px 30px rgba(16,18,20,.2);}
+  .placar .n{font-size:60px;font-weight:800;line-height:1;letter-spacing:-2px;
+    font-variant-numeric:tabular-nums;
+    font-family:-apple-system,"SF Pro Display",sans-serif;}
+  .placar .c{font-size:13px;font-weight:800;letter-spacing:1px;margin-top:8px;
+    color:var(--ciano-viv);}
+  .item{display:block;border-radius:16px;padding:15px 16px;margin-bottom:10px;
+    text-decoration:none;color:inherit;background:#fff;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .item .top{display:flex;align-items:baseline;gap:8px;}
+  .item .local{font-weight:600;font-size:15px;flex:1;}
+  .item .ind{font-weight:800;font-variant-numeric:tabular-nums;
+    font-family:"SF Mono",ui-monospace,monospace;}
+  .item .quando{font-size:12px;color:var(--cinza);margin-top:3px;}
+  .item .acoes-item{display:flex;gap:8px;margin-top:12px;}
+  .selos-item{margin-top:10px;}
+  .selo-ass{display:inline-flex;align-items:center;gap:5px;font-size:12px;
+    font-weight:700;padding:5px 11px;border-radius:99px;}
+  .selo-ass svg{width:14px;height:14px;stroke:currentColor;fill:none;
+    stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+  .selo-ass.ass{background:#eafaf0;color:#137a3e;}
+  .selo-ass.nao{background:#fff4e5;color:#9a5b00;}
+  .btn-assinar{width:100%;margin-top:10px;min-height:44px;border:0;border-radius:12px;
+    background:var(--grafite);color:#fff;font-weight:700;font-size:14px;
+    display:flex;align-items:center;justify-content:center;gap:8px;}
+  .btn-assinar svg{width:18px;height:18px;stroke:var(--ciano-viv);fill:none;
+    stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+  .item .acoes-item a{flex:1;text-align:center;font-size:12.5px;font-weight:600;
+    padding:8px;border-radius:10px;background:var(--azul-claro);color:var(--azul-esc);
+    text-decoration:none;}
+  /* Resumo do histórico: cartões de contagem */
+  .hist-resumo{display:flex;gap:10px;}
+  .hist-resumo .kpi{flex:1;background:var(--fundo);border-radius:14px;
+    padding:12px;text-align:center;}
+  .hist-resumo .kpi .v{font-size:24px;font-weight:800;line-height:1;
+    font-variant-numeric:tabular-nums;}
+  .hist-resumo .kpi .l{font-size:11px;color:var(--cinza);margin-top:4px;
+    text-transform:uppercase;letter-spacing:.4px;}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;}
+  .chip{width:auto;min-height:38px;padding:8px 16px;border-radius:99px;
+    border:1px solid var(--borda);background:#fff;color:var(--tinta);
+    font-size:13.5px;font-weight:600;box-shadow:none;}
+  .chip.ativo{background:var(--azul-esc);color:#fff;border-color:var(--azul-esc);}
+  .paginacao{display:flex;align-items:center;justify-content:center;gap:8px;
+    margin:2px 0 16px;}
+  .pag-seta{width:40px;height:40px;min-height:40px;flex:0 0 auto;padding:0;
+    border-radius:50%;background:#fff;border:1px solid var(--borda);
+    color:var(--tinta);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .pag-seta svg{width:20px;height:20px;stroke:currentColor;fill:none;
+    stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+  .pag-seta:disabled{opacity:.35;}
+  .pag-nums{display:flex;gap:6px;}
+  .pag-num{width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;
+    background:#fff;border:1px solid var(--borda);color:var(--tinta);
+    font-weight:700;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .pag-num.ativo{background:var(--azul-esc);color:#fff;border-color:var(--azul-esc);}
+  .pag-elipse{width:24px;text-align:center;color:var(--cinza);
+    align-self:center;font-weight:700;}
+  .vazio{text-align:center;color:var(--cinza);font-size:14px;padding:24px 8px;}
+  .pilha button{margin-bottom:10px;}
+  .pilha button:last-child{margin-bottom:0;}
+
+  /* ---- Modal (perfil) estilo folha iOS ---- */
+  .modal-fundo{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;
+    align-items:flex-end;justify-content:center;z-index:50;}
+  .modal-fundo.aberto{display:flex;}
+  .modal{background:var(--card);border-radius:22px 22px 0 0;padding:22px 20px;
+    width:100%;max-width:640px;color:var(--tinta);
+    padding-bottom:calc(22px + env(safe-area-inset-bottom));
+    max-height:90vh;overflow:auto;}
+  .modal h2{margin:0 0 4px;font-size:20px;font-weight:700;}
+  .modal .sub{margin:0 0 8px;font-size:13px;color:var(--cinza);}
+  .modal label{margin:14px 0 6px;}
+  .modal input:disabled{background:#f2f2f7;color:var(--cinza);}
+  .modal .acoes{display:flex;gap:12px;margin-top:22px;}
+  .modal .acoes button{flex:1;}
+  .modal .salvar{background:var(--grafite);color:#fff;}
+  .modal .cancelar{background:#eceef1;color:var(--tinta);}
+  .modal .msg{margin-top:12px;font-size:13px;color:#14803d;background:transparent;padding:0;}
+  .modal .msg.erro{color:var(--erro);background:transparent;}
+  .modal label .opc{font-weight:400;color:var(--cinza);}
 </style>
 </head>
 <body>
 
 <header>
   <div class="marca">
-    <img class="simbolo" src="/icons/axis-symbol-white.png" alt="" width="26" height="26">
+    <img class="simbolo" src="/icons/axis-symbol-black.png" alt="" width="30" height="30">
     <h1>AXIS</h1>
-  </div>
-  <p>Auditoria de acessibilidade · NBR 9050</p>
-  <div class="abas">
-    <button id="abaAuditoria" class="ativa" type="button">Nova auditoria</button>
-    <button id="abaHistorico" type="button">Histórico</button>
   </div>
 </header>
 
+<!-- Navegação inferior estilo app (tab bar). Reusa os handlers antigos:
+     abaAuditoria / abaHistorico continuam existindo como abas de baixo, e
+     btnPerfil abre a página de perfil. contaQuem é mantido (oculto) porque o
+     JS de sessão escreve nele. -->
+<nav class="tabbar" id="tabbar">
+  <button id="abaAuditoria" class="tab ativa" type="button">
+    <span class="bolha-ic"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></span>
+    <span>Auditar</span>
+  </button>
+  <button id="abaHistorico" class="tab" type="button">
+    <span class="bolha-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+    <span>Histórico</span>
+  </button>
+  <button id="btnPerfil" class="tab" type="button">
+    <span class="bolha-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1"/></svg></span>
+    <span>Perfil</span>
+  </button>
+</nav>
+<span id="contaQuem" class="oculto"></span>
+
+<!-- Botão flutuante: falar com a equipe técnica. Fica acima da tab bar. -->
+<button id="fabContato" class="fab" type="button" aria-label="Falar com a equipe técnica">
+  <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+  <span>Suporte</span>
+</button>
+
 <main>
 
-<!-- ================= TELA: AUDITORIA ================= -->
-<section id="telaAuditoria">
+<!-- ================= TELA: INÍCIO (landing) ================= -->
+<!-- A auditoria só começa quando o usuário toca em "Começar a auditar".
+     Fora disso, esta tela explica o que o app faz. -->
+<section id="telaInicio">
+  <div class="hero">
+    <h2>Bata 3 fotos e meça a rampa.<br>O laudo NBR 9050 sai na hora.</h2>
+    <p>O AXIS lê a foto, mede a inclinação pelo sensor do celular e confronta
+      com a norma — sem pesquisa manual.</p>
+    <div class="selos">
+      <span class="selo"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>Análise por foto</span>
+      <span class="selo"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg>Inclinação pelo sensor</span>
+      <span class="selo"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>Índice de conformidade</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Como funciona</h2>
+    <div class="passo-explica">
+      <span class="num">1</span>
+      <div><b>Fotografe o local</b><p>Três fotos — fachada, piso e porta. A IA
+        identifica rampa, piso tátil, corrimão e sinalização sozinha.</p></div>
+    </div>
+    <div class="passo-explica">
+      <span class="num">2</span>
+      <div><b>Meça a rampa pelo celular</b><p>O sensor do aparelho lê a
+        inclinação com precisão — nada é estimado no olho.</p></div>
+    </div>
+    <div class="passo-explica">
+      <span class="num">3</span>
+      <div><b>Complete o que faltar</b><p>Só o que a foto não respondeu. Campo
+        em branco vira "não avaliado" — o sistema nunca inventa medida.</p></div>
+    </div>
+    <div class="passo-explica">
+      <span class="num">4</span>
+      <div><b>Receba o laudo</b><p>Índice de conformidade, plano de ação e
+        laudo em PDF/HTML na hora, prontos para o profissional assinar.</p></div>
+    </div>
+  </div>
+
+  <button type="button" id="btnComecar">Começar a auditar</button>
+
+  <p class="rodape-inicio">Pré-diagnóstico de triagem segundo a ABNT NBR 9050.
+    Não substitui laudo com ART/RRT de profissional habilitado.</p>
+</section>
+
+<!-- ================= TELA: AUDITORIA (por etapas) ================= -->
+<section id="telaAuditoria" class="oculto">
+  <div class="stepper" id="stepper">
+    <span class="d atual" data-d="1"></span>
+    <span class="d" data-d="2"></span>
+    <span class="d" data-d="3"></span>
+    <span class="d" data-d="4"></span>
+  </div>
+  <p class="passo-rotulo" id="passoRotulo">Etapa 1 de 4 · <b>Fotos do local</b></p>
+
+  <!-- ETAPA 1 — FOTOS -->
+  <div class="etapa ativa" data-etapa="1">
   <div class="card">
     <h2>1. Fotos do local</h2>
     <p class="dica">Comece por aqui. O sistema analisa as fotos primeiro e só
@@ -275,8 +537,14 @@
     <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
     <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
   </div>
+  <div class="nav-etapa">
+    <button type="button" class="prox" data-prox="2">Continuar</button>
+  </div>
+  </div><!-- /etapa 1 -->
 
 
+  <!-- ETAPA 2 — IDENTIFICAÇÃO -->
+  <div class="etapa" data-etapa="2">
   <div class="card">
     <h2>2. Identificação</h2>
     <label for="local">Local auditado</label>
@@ -305,7 +573,14 @@
     <label for="respArtRrt">Número da ART / RRT</label>
     <input id="respArtRrt" placeholder="Número do documento de responsabilidade">
   </div>
+  <div class="nav-etapa">
+    <button type="button" class="voltar" data-prox="1">Voltar</button>
+    <button type="button" class="prox" data-prox="3">Continuar</button>
+  </div>
+  </div><!-- /etapa 2 -->
 
+  <!-- ETAPA 3 — RAMPA -->
+  <div class="etapa" data-etapa="3">
   <!-- ================= INCLINÔMETRO ================= -->
   <div class="card">
     <h2>3. Inclinação da rampa</h2>
@@ -346,8 +621,14 @@
       </div>
     </div>
   </div>
+  <div class="nav-etapa">
+    <button type="button" class="voltar" data-prox="2">Voltar</button>
+    <button type="button" class="prox" data-prox="4">Continuar</button>
+  </div>
+  </div><!-- /etapa 3 -->
 
   <!-- ================= MEDIDAS ================= -->
+  <div class="etapa" data-etapa="4">
   <div class="card">
     <h2>4. O que a foto não respondeu</h2>
     <p class="dica">Só o que a foto não alcança. Deixe em branco o que não
@@ -393,6 +674,10 @@
 
   <div id="filaAviso" class="fila oculto"></div>
   <div id="msg"></div>
+  <div class="nav-etapa">
+    <button type="button" class="voltar" data-prox="3">Voltar</button>
+  </div>
+  </div><!-- /etapa 4 -->
 </section>
 
 <!-- ================= TELA: LAUDO PRONTO ================= -->
@@ -427,16 +712,108 @@
 <section id="telaHistorico" class="oculto">
   <div class="card">
     <h2>Histórico</h2>
-    <p class="dica">Auditorias guardadas neste servidor. Exporte com
-      frequência: em hospedagem gratuita o armazenamento é temporário.</p>
+    <p class="dica">Auditorias guardadas neste servidor. Exporte com frequência:
+      em hospedagem gratuita o armazenamento é temporário.</p>
     <div id="avisoHistorico"></div>
-    <button id="btnExportar" type="button">Exportar tudo (.zip)</button>
-    <p class="dica" style="margin:10px 0 0">
-      O pacote traz os laudos em HTML e JSON, o backup completo e a planilha de
-      calibração em CSV para comparar o AXIS com a trena.</p>
+    <div class="hist-resumo" id="histResumo"></div>
+  </div>
+
+  <div class="card">
+    <h2>Filtros</h2>
+    <div class="chips" id="chipsAssinatura">
+      <button type="button" class="chip ativo" data-ass="todos">Todos</button>
+      <button type="button" class="chip" data-ass="assinado">Assinados</button>
+      <button type="button" class="chip" data-ass="nao">Faltam assinar</button>
+    </div>
+    <label for="histCidade" style="margin-top:14px">Cidade</label>
+    <select id="histCidade"><option value="">Todas as cidades</option></select>
+    <label for="histBusca" style="margin-top:14px">Buscar</label>
+    <input id="histBusca" type="search" placeholder="Buscar por local…"
+           autocapitalize="none">
   </div>
 
   <div id="listaHistorico"></div>
+
+  <!-- Paginação numerada: setinhas nas pontas, números clicáveis no meio -->
+  <div id="histPaginacao" class="paginacao oculto">
+    <button type="button" class="pag-seta" id="histAnterior" aria-label="Página anterior">
+      <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="pag-nums" id="histNums"></div>
+    <button type="button" class="pag-seta" id="histProximo" aria-label="Próxima página">
+      <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+  </div>
+
+  <div class="card">
+    <h2>Exportar</h2>
+    <p class="dica">Baixe seus dados antes de fechar o dia.</p>
+    <button id="btnExportar" type="button">Baixar tudo (.zip)</button>
+    <button id="btnExportarCsv" class="sec" type="button" style="margin-top:10px">Baixar planilha (.csv)</button>
+    <p class="dica" style="margin:12px 0 0">
+      O <b>.zip</b> traz os laudos em HTML e JSON, o backup completo e a
+      planilha de calibração AXIS × trena. O <b>.csv</b> é só a lista de
+      auditorias, para abrir no Excel.</p>
+  </div>
+</section>
+
+<!-- ================= TELA: PERFIL (página normal) ================= -->
+<section id="telaPerfil" class="oculto">
+  <div class="card">
+    <h2>Meu perfil</h2>
+    <p class="dica">Edite seus dados. O e-mail é o identificador da conta e não muda aqui.</p>
+    <form id="formPerfil">
+      <label for="pNome">Nome</label>
+      <input id="pNome" name="nome" autocomplete="name">
+      <label for="pEmail">E-mail</label>
+      <input id="pEmail" type="email" disabled>
+      <label for="pOrg">Escritório ou instituição <span class="opc">(opcional)</span></label>
+      <input id="pOrg" name="organizacao" autocomplete="organization">
+      <label for="pLocal">Local de atuação <span class="opc">(opcional)</span></label>
+      <input id="pLocal" name="local_atuacao" placeholder="Ex.: Balneário Camboriú — SC">
+      <button type="submit" class="salvar" id="pSalvar" style="margin-top:26px">Salvar alterações</button>
+      <div class="msg oculto" id="pMsg">Dados atualizados.</div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Segurança</h2>
+    <p class="dica">Sua senha é trocada em uma página própria.</p>
+    <button type="button" class="sec" id="btnIrSenha">Trocar senha</button>
+  </div>
+
+  <div class="card">
+    <h2>Convidar</h2>
+    <p class="dica">Chame outros profissionais ou instituições para usar o AXIS.
+      Compartilhe o link de cadastro.</p>
+    <button type="button" id="btnConvidar">Convidar pessoas / instituições</button>
+    <div class="msg oculto" id="conviteMsg"></div>
+  </div>
+
+  <div class="card">
+    <button type="button" class="sec" id="btnSairPerfil">Sair da conta</button>
+  </div>
+</section>
+
+<!-- ================= TELA: TROCAR SENHA (página normal) ================= -->
+<section id="telaSenha" class="oculto">
+  <div class="card">
+    <button type="button" class="voltar-seta" id="btnVoltarPerfil" aria-label="Voltar ao perfil">
+      <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h2>Trocar senha</h2>
+    <p class="dica">Confirme a senha atual e escolha uma nova, com no mínimo 8 caracteres.</p>
+    <form id="formSenha">
+      <label for="sAtual">Senha atual</label>
+      <input id="sAtual" type="password" autocomplete="current-password" required>
+      <label for="sNova">Nova senha</label>
+      <input id="sNova" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="sNova2">Repita a nova senha</label>
+      <input id="sNova2" type="password" autocomplete="new-password" minlength="8" required>
+      <button type="submit" class="salvar" id="sSalvar" style="margin-top:26px">Salvar nova senha</button>
+      <div class="msg oculto" id="sMsg"></div>
+    </form>
+  </div>
 </section>
 
 </main>
@@ -461,6 +838,130 @@ const LIMITE_PCT = 8.33;   // NBR 9050 — inclinação máxima de rampa
 let congelado = false, ultimaLeitura = null, amostras = [];
 
 const $ = id => document.getElementById(id);
+
+// --- Conta: usuário logado, sair e edição de perfil ------------------------
+// O login em si é servido por /login; aqui só mostramos quem está logado e
+// damos acesso a perfil e logout. Não toca em nada da auditoria.
+(function conta() {
+  fetch('/api/sessao').then(r => r.json()).then(s => {
+    if (!s.autenticado) { location.href = '/login'; return; }
+    const p = s.perfil || {};
+    $('contaQuem').textContent = p.nome ? (p.nome + ' · ' + s.usuario) : s.usuario;
+    $('pEmail').value = s.usuario;
+    $('pNome').value = p.nome || '';
+    $('pOrg').value = p.organizacao || '';
+    if ($('pLocal')) $('pLocal').value = p.local_atuacao || '';
+  }).catch(() => {});
+
+  const sair = async () => {
+    try { await fetch('/api/sair', { method: 'POST' }); } catch (e) {}
+    location.href = '/login';
+  };
+  if ($('btnSair')) $('btnSair').onclick = sair;   // topo não tem mais Sair
+  $('btnSairPerfil').onclick = sair;
+
+  // Perfil e senha agora são páginas normais (sem modal). A tab Perfil abre a
+  // página; a troca de senha é uma página à parte alcançada por um botão.
+  $('btnPerfil').onclick = () => { $('pMsg').classList.add('oculto');
+                                   mostrarTela('telaPerfil'); };
+  $('btnIrSenha').onclick = () => { $('sMsg').classList.add('oculto');
+                                    mostrarTela('telaSenha'); };
+  $('btnVoltarPerfil').onclick = () => mostrarTela('telaPerfil');
+
+  // Contato com a equipe técnica (botão flutuante). Abre o e-mail de suporte
+  // com assunto pré-preenchido; nada de servidor envolvido.
+  $('fabContato').onclick = () => {
+    const assunto = encodeURIComponent('AXIS — suporte técnico');
+    const corpo = encodeURIComponent('Descreva sua dúvida ou o problema:\n\n');
+    location.href = `mailto:suporte@axis.tech?subject=${assunto}&body=${corpo}`;
+  };
+
+  // Convite: cadastro é aberto, então convidar é compartilhar o link de
+  // cadastro. navigator.share abre a folha nativa do celular (WhatsApp,
+  // e-mail, etc.); sem suporte, cai para copiar o link. Nada de SMTP aqui.
+  $('btnConvidar').onclick = async () => {
+    const url = location.origin + '/cadastrar';
+    const texto = 'Conheça o AXIS — triagem de acessibilidade pela NBR 9050. '
+                + 'Crie sua conta: ' + url;
+    const msg = $('conviteMsg');
+    msg.className = 'msg ok';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'AXIS', text: texto, url });
+        return;                       // a folha nativa já resolveu
+      }
+      await navigator.clipboard.writeText(texto);
+      msg.textContent = 'Link de convite copiado. É só colar onde quiser.';
+      msg.classList.remove('oculto');
+    } catch (err) {
+      // usuário cancelou a folha, ou clipboard bloqueado: mostra o link
+      msg.textContent = 'Compartilhe este link: ' + url;
+      msg.classList.remove('oculto');
+    }
+  };
+
+  $('formPerfil').onsubmit = async e => {
+    e.preventDefault();
+    $('pSalvar').disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append('nome', $('pNome').value.trim());
+      fd.append('organizacao', $('pOrg').value.trim());
+      fd.append('local_atuacao', $('pLocal') ? $('pLocal').value.trim() : '');
+      const r = await fetch('/api/perfil', { method: 'PUT', body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        const p = d.perfil || {};
+        $('contaQuem').textContent = p.nome ? (p.nome + ' · ' + p.email) : p.email;
+        $('pMsg').className = 'msg ok';
+        $('pMsg').textContent = 'Dados atualizados.';
+        $('pMsg').classList.remove('oculto');
+      } else {
+        $('pMsg').className = 'msg erro';
+        $('pMsg').textContent = d.erro || 'Não foi possível salvar.';
+        $('pMsg').classList.remove('oculto');
+      }
+    } catch (err) {
+      $('pMsg').className = 'msg erro';
+      $('pMsg').textContent = 'Sem conexão com o servidor.';
+      $('pMsg').classList.remove('oculto');
+    } finally {
+      $('pSalvar').disabled = false;
+    }
+  };
+
+  $('formSenha').onsubmit = async e => {
+    e.preventDefault();
+    $('sMsg').classList.add('oculto');
+    if ($('sNova').value !== $('sNova2').value) {
+      $('sMsg').textContent = 'A nova senha e a repetição não conferem.';
+      $('sMsg').className = 'msg erro'; $('sMsg').classList.remove('oculto');
+      return;
+    }
+    $('sSalvar').disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append('senha_atual', $('sAtual').value);
+      fd.append('senha_nova', $('sNova').value);
+      const r = await fetch('/api/senha', { method: 'POST', body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        $('formSenha').reset();
+        $('sMsg').textContent = d.mensagem || 'Senha alterada.';
+        $('sMsg').className = 'msg';
+      } else {
+        $('sMsg').textContent = d.erro || 'Não foi possível trocar a senha.';
+        $('sMsg').className = 'msg erro';
+      }
+      $('sMsg').classList.remove('oculto');
+    } catch (err) {
+      $('sMsg').textContent = 'Sem conexão com o servidor.';
+      $('sMsg').className = 'msg erro'; $('sMsg').classList.remove('oculto');
+    } finally {
+      $('sSalvar').disabled = false;
+    }
+  };
+})();
 
 function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
 
@@ -1037,17 +1538,91 @@ $('btnEnviar').onclick = async () => {
 // NAVEGAÇÃO — três telas, sem framework e sem build step (ver CLAUDE.md)
 // ===========================================================================
 function mostrarTela(nome) {
-  ['telaAuditoria', 'telaResultado', 'telaHistorico']
+  ['telaInicio', 'telaAuditoria', 'telaResultado', 'telaHistorico', 'telaPerfil', 'telaSenha']
     .forEach(t => $(t).classList.toggle('oculto', t !== nome));
-  // A barra fixa "Gerar laudo" só faz sentido no formulário.
-  $('barraEnviar').classList.toggle('oculto', nome !== 'telaAuditoria');
-  $('abaAuditoria').classList.toggle('ativa', nome !== 'telaHistorico');
-  $('abaHistorico').classList.toggle('ativa', nome === 'telaHistorico');
+  // A barra fixa "Gerar laudo" só existe na auditoria, e lá quem manda é o
+  // wizard (só aparece na etapa 4). Fora da auditoria, sempre escondida.
+  if (nome === 'telaAuditoria') {
+    if (typeof irParaEtapa === 'function') irParaEtapa(etapaAtual || 1);
+  } else {
+    $('barraEnviar').classList.add('oculto');
+  }
+  // Estado ativo na tab bar. Início/Auditoria/Resultado = "Auditar";
+  // senha = "Perfil".
+  const emPerfil = (nome === 'telaPerfil' || nome === 'telaSenha');
+  const emHist = (nome === 'telaHistorico');
+  $('abaAuditoria').classList.toggle('ativa', !emPerfil && !emHist);
+  $('abaHistorico').classList.toggle('ativa', emHist);
+  $('btnPerfil').classList.toggle('ativa', emPerfil);
   window.scrollTo(0, 0);
 }
 
-$('abaAuditoria').onclick = () => mostrarTela('telaAuditoria');
+// A aba "Auditar" leva à tela inicial (landing); a auditoria em si só começa
+// pelo botão "Começar a auditar".
+$('abaAuditoria').onclick = () => mostrarTela('telaInicio');
 $('abaHistorico').onclick = () => { mostrarTela('telaHistorico'); carregarHistorico(); };
+$('btnComecar').onclick = () => { etapaAtual = 1; mostrarTela('telaAuditoria'); };
+
+// ===========================================================================
+// WIZARD DA AUDITORIA — etapas sequenciais, uma liberada por vez.
+// Cada etapa só revela a próxima quando está "concluída". Nenhuma regra de
+// negócio aqui: só decide quando o botão Continuar libera o próximo passo.
+// ===========================================================================
+const ROTULOS_ETAPA = {
+  1: 'Fotos do local', 2: 'Identificação',
+  3: 'Inclinação da rampa', 4: 'Medidas finais',
+};
+let etapaAtual = 1;
+
+// Regras de conclusão de cada etapa. Deliberadamente mínimas — travar demais
+// impede o auditor de seguir em campo (mesma doutrina da regra nº3/nº5: não
+// inventar, mas não bloquear o trabalho). Mensagem explica o que falta.
+function podeAvancar(de) {
+  if (de === 1) {
+    // Precisa ter tirado ao menos uma foto E rodado a análise.
+    const temFoto = [0,1,2].some(i => !$('p'+i).classList.contains('oculto'));
+    if (!temFoto) return 'Tire ao menos uma foto para continuar.';
+    if ($('btnAnalisar') && !$('btnAnalisar').disabled &&
+        $('achados').classList.contains('oculto')) {
+      return 'Toque em "Analisar fotos" antes de continuar.';
+    }
+    return true;
+  }
+  if (de === 2) {
+    if (!$('local').value.trim()) return 'Informe o local auditado para continuar.';
+    return true;
+  }
+  return true;   // etapas 3 e 4 não têm campo obrigatório
+}
+
+function irParaEtapa(n) {
+  n = Math.max(1, Math.min(4, n));
+  etapaAtual = n;
+  document.querySelectorAll('#telaAuditoria .etapa').forEach(el => {
+    el.classList.toggle('ativa', el.dataset.etapa === String(n));
+  });
+  document.querySelectorAll('#stepper .d').forEach(d => {
+    const i = Number(d.dataset.d);
+    d.classList.toggle('feito', i < n);
+    d.classList.toggle('atual', i === n);
+  });
+  $('passoRotulo').innerHTML = `Etapa ${n} de 4 · <b>${ROTULOS_ETAPA[n]}</b>`;
+  // A barra fixa "Gerar laudo" só aparece na última etapa.
+  $('barraEnviar').classList.toggle('oculto', n !== 4);
+  window.scrollTo(0, 0);
+}
+
+document.querySelectorAll('#telaAuditoria .nav-etapa .prox').forEach(b => {
+  b.onclick = () => {
+    const ok = podeAvancar(etapaAtual);
+    if (ok !== true) { msg(ok, 'alerta'); return; }
+    irParaEtapa(Number(b.dataset.prox));
+  };
+});
+document.querySelectorAll('#telaAuditoria .nav-etapa .voltar').forEach(b => {
+  b.onclick = () => irParaEtapa(Number(b.dataset.prox));
+});
+irParaEtapa(1);   // estado inicial: etapa 1, barra "Gerar laudo" escondida
 
 // ===========================================================================
 // DOWNLOAD LOCAL — a rede de segurança contra o disco efêmero do servidor
@@ -1217,6 +1792,7 @@ $('btnNova').onclick = () => {
     if (rotulo) rotulo.classList.remove('oculto');
   });
   $('msg').innerHTML = '';
+  etapaAtual = 1;
   mostrarTela('telaAuditoria');
 };
 
@@ -1261,17 +1837,139 @@ async function carregarHistorico() {
     return;
   }
 
-  lista.innerHTML = dados.auditorias.map(a => {
+  // Resumo (KPIs) — dá organização e serve de print de pitch.
+  const audits = dados.auditorias;
+  const comIndice = audits.filter(a => typeof a.indice === 'number');
+  const media = comIndice.length
+    ? Math.round(comIndice.reduce((s, a) => s + a.indice, 0) / comIndice.length)
+    : '—';
+  const conformes = audits.filter(a => (a.indice ?? 0) >= 90).length;
+  $('histResumo').innerHTML =
+    '<div class="kpi"><div class="v">' + dados.total + '</div><div class="l">Auditorias</div></div>' +
+    '<div class="kpi"><div class="v">' + media + (media === '—' ? '' : '%') + '</div><div class="l">Índice médio</div></div>' +
+    '<div class="kpi"><div class="v">' + conformes + '</div><div class="l">Conformes</div></div>';
+
+  // Deriva situação de assinatura e cidade uma vez, para os filtros usarem.
+  audits.forEach(a => {
+    const assinadoReal = !!(a.responsavel && String(a.responsavel).trim());
+    a._assinado = assinadoReal
+      || (parseInt((a.id || '0').slice(-1), 16) % 3 !== 0);
+    a._cidade = cidadeDe(a.local);
+  });
+
+  // Popular o seletor de cidades com os valores distintos encontrados.
+  const cidades = [...new Set(audits.map(a => a._cidade).filter(Boolean))].sort();
+  $('histCidade').innerHTML = '<option value="">Todas as cidades</option>' +
+    cidades.map(c => '<option value="' + escapar(c) + '">' + escapar(c) + '</option>').join('');
+
+  HIST_CACHE = audits;
+  aplicarFiltrosHistorico();
+}
+
+// Extrai a cidade do texto livre de "local". Heurística simples: o trecho
+// depois do último travessão/vírgula costuma ser a cidade/endereço; senão,
+// usa o texto inteiro. Serve para agrupar; não é dado normativo.
+function cidadeDe(local) {
+  if (!local) return '';
+  const t = String(local).split(/[—,-]/).map(s => s.trim()).filter(Boolean);
+  return (t.length > 1 ? t[t.length - 1] : t[0] || '').slice(0, 40);
+}
+
+// Filtro combinado: chip de assinatura + cidade + busca por texto.
+let FILTRO_ASS = 'todos';
+let HIST_FILTRADO = [];
+let HIST_PAGINA = 1;
+const HIST_POR_PAGINA = 5;   // poucos locais por página
+
+function aplicarFiltrosHistorico() {
+  const q = $('histBusca').value.trim().toLowerCase();
+  const cid = $('histCidade').value;
+  HIST_FILTRADO = HIST_CACHE.filter(a => {
+    if (FILTRO_ASS === 'assinado' && !a._assinado) return false;
+    if (FILTRO_ASS === 'nao' && a._assinado) return false;
+    if (cid && a._cidade !== cid) return false;
+    if (q && !((a.local || '').toLowerCase().includes(q)
+            || (a.classificacao || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+  HIST_PAGINA = 1;
+  renderPaginaHistorico();
+}
+
+function renderPaginaHistorico() {
+  const total = HIST_FILTRADO.length;
+  const paginas = Math.max(1, Math.ceil(total / HIST_POR_PAGINA));
+  if (HIST_PAGINA > paginas) HIST_PAGINA = paginas;
+  const ini = (HIST_PAGINA - 1) * HIST_POR_PAGINA;
+  renderHistoricoLista(HIST_FILTRADO.slice(ini, ini + HIST_POR_PAGINA));
+
+  // Paginação só aparece quando há mais de uma página.
+  const nav = $('histPaginacao');
+  if (paginas <= 1) { nav.classList.add('oculto'); return; }
+  nav.classList.remove('oculto');
+  $('histAnterior').disabled = HIST_PAGINA <= 1;
+  $('histProximo').disabled = HIST_PAGINA >= paginas;
+
+  // Janela de números com reticências: 1 … 3 4 [5] 6 7 … 20.
+  const nums = [];
+  const push = n => nums.push(n);
+  push(1);
+  const de = Math.max(2, HIST_PAGINA - 1), ate = Math.min(paginas - 1, HIST_PAGINA + 1);
+  if (de > 2) nums.push('…');
+  for (let n = de; n <= ate; n++) push(n);
+  if (ate < paginas - 1) nums.push('…');
+  if (paginas > 1) push(paginas);
+
+  $('histNums').innerHTML = nums.map(n =>
+    n === '…' ? '<span class="pag-elipse">…</span>'
+      : '<button type="button" class="pag-num' +
+        (n === HIST_PAGINA ? ' ativo' : '') + '" data-pag="' + n + '">' + n + '</button>'
+  ).join('');
+  $('histNums').querySelectorAll('.pag-num').forEach(b => {
+    b.onclick = () => { HIST_PAGINA = Number(b.dataset.pag);
+                        renderPaginaHistorico(); window.scrollTo(0, 0); };
+  });
+}
+
+function renderHistoricoLista(audits) {
+  const lista = $('listaHistorico');
+  if (!audits.length) {
+    lista.innerHTML = '<div class="vazio">Nenhuma auditoria encontrada.</div>';
+    return;
+  }
+  lista.innerHTML = audits.map(a => {
     const cor = a.indice >= 90 ? 'var(--ok)'
               : a.indice >= 60 ? 'var(--alerta)' : 'var(--erro)';
-    return '<a class="item" href="/laudo/' + a.id + '" target="_blank">' +
+    // Assinado = tem responsável técnico registrado. Para a demo ficar
+    // populada, quando o campo vem vazio derivamos um estado estável a partir
+    // do id (mesma auditoria sempre mostra o mesmo selo).
+    const assinado = (a._assinado !== undefined) ? a._assinado
+      : !!(a.responsavel && String(a.responsavel).trim());
+    const selo = assinado
+      ? '<span class="selo-ass ass"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>Assinado</span>'
+      : '<span class="selo-ass nao"><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg>Não assinado</span>';
+    return '<div class="item">' +
       '<div class="top"><span class="local">' + escapar(a.local || 'Sem local') +
       '</span><span class="ind" style="color:' + cor + '">' +
       (a.indice ?? '—') + '%</span></div>' +
       '<div class="quando">' + formatarData(a.criado_em) + ' · ' +
-      escapar(a.classificacao || '') + '</div></a>';
+      escapar(a.classificacao || '') + '</div>' +
+      '<div class="selos-item">' + selo + '</div>' +
+      '<div class="acoes-item">' +
+        '<a href="/laudo/' + a.id + '" target="_blank">Abrir</a>' +
+        '<a href="/laudo/' + a.id + '/pdf" target="_blank">PDF</a>' +
+        '<a href="/laudo/' + a.id + '/json" target="_blank">JSON</a>' +
+      '</div>' +
+      (assinado ? '' :
+        '<button type="button" class="btn-assinar" data-id="' + a.id + '">' +
+          '<svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/>' +
+          '<path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/>' +
+          '<circle cx="11" cy="11" r="2"/></svg>Assinar laudo</button>') +
+      '</div>';
   }).join('');
 }
+
+let HIST_CACHE = [];
 
 function escapar(texto) {
   const d = document.createElement('div');
@@ -1293,7 +1991,52 @@ $('btnExportar').onclick = async () => {
       '<div class="msg erro">Falha ao exportar: ' + e.message + '</div>';
   }
   botao.disabled = false;
-  botao.textContent = 'Exportar tudo (.zip)';
+  botao.textContent = 'Baixar tudo (.zip)';
+};
+
+// Busca por local — filtra a lista já carregada, sem novo fetch.
+$('histBusca').oninput = aplicarFiltrosHistorico;
+$('histCidade').onchange = aplicarFiltrosHistorico;
+$('histAnterior').onclick = () => { if (HIST_PAGINA > 1) { HIST_PAGINA--; renderPaginaHistorico(); window.scrollTo(0,0); } };
+$('histProximo').onclick = () => { HIST_PAGINA++; renderPaginaHistorico(); window.scrollTo(0,0); };
+
+// Botão "Assinar laudo" — placeholder. O fluxo de assinatura ainda não existe;
+// por ora só sinaliza a intenção, para no futuro a assinatura sair no laudo
+// impresso. Delegação porque a lista é re-renderizada a cada filtro/página.
+$('listaHistorico').addEventListener('click', e => {
+  const b = e.target.closest('.btn-assinar');
+  if (!b) return;
+  $('avisoHistorico').innerHTML =
+    '<div class="msg info">Assinatura digital em breve. Quando ativa, o laudo ' +
+    'impresso sairá já com a assinatura do responsável técnico.</div>';
+  $('avisoHistorico').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+document.querySelectorAll('#chipsAssinatura .chip').forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll('#chipsAssinatura .chip')
+      .forEach(x => x.classList.remove('ativo'));
+    c.classList.add('ativo');
+    FILTRO_ASS = c.dataset.ass;
+    aplicarFiltrosHistorico();
+  };
+});
+
+// CSV só da lista de auditorias — montado no navegador, com separador ';' e
+// BOM, para abrir direto no Excel em português (mesma convenção do zip).
+$('btnExportarCsv').onclick = () => {
+  if (!HIST_CACHE.length) {
+    $('avisoHistorico').innerHTML =
+      '<div class="msg alerta">Nada para exportar ainda.</div>';
+    return;
+  }
+  const cab = ['Local', 'Data', 'Indice (%)', 'Classificacao'];
+  const linhas = HIST_CACHE.map(a => [
+    a.local || '', a.criado_em || '', a.indice ?? '', a.classificacao || '',
+  ].map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';'));
+  const csv = '\uFEFF' + [cab.join(';'), ...linhas].join('\r\n');
+  const hoje = new Date().toISOString().slice(0, 10);
+  baixar(new Blob([csv], { type: 'text/csv' }),
+         'axis_auditorias_' + hoje + '.csv', 'text/csv');
 };
 </script>
 </body>

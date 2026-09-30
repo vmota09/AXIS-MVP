@@ -1,0 +1,66 @@
+/* AXIS — estilo compartilhado das telas de conta (login, cadastro, etc.).
+   Visual estilo iOS, claro, com a identidade da marca. Azul de sistema como
+   acento secundário; grafite nas ações principais. Sem build step. */
+:root{
+  --grafite:#101214; --azul:#0a84ff; --azul-esc:#0060df; --azul-claro:#eaf4ff;
+  --ok:#34c759; --erro:#ff3b30; --tinta:#1c1c1e; --cinza:#8e8e93;
+  --cinza2:#c7c7cc; --borda:#e5e5ea; --fundo:#f2f2f7; --card:#fff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;
+  justify-content:center;padding:24px;
+  padding-top:calc(24px + env(safe-area-inset-top));
+  padding-bottom:calc(24px + env(safe-area-inset-bottom));
+  color:var(--tinta);-webkit-font-smoothing:antialiased;
+  font:16px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",
+  Roboto,"Helvetica Neue",sans-serif;
+  /* fundo com um brilho azul suave no topo — dá vida sem poluir */
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(10,132,255,.16), transparent 60%),
+    var(--fundo);}
+.cartao{width:100%;max-width:400px;background:var(--card);border-radius:26px;
+  padding:32px 26px 28px;
+  box-shadow:0 20px 50px rgba(16,18,20,.10),0 2px 10px rgba(16,18,20,.05);}
+/* Marca centralizada e com respiro — abertura do app */
+.marca{display:flex;flex-direction:column;align-items:center;gap:12px;
+  margin-bottom:22px;}
+.marca img{height:52px;}
+.marca span{display:none;}                 /* só o símbolo, grande e centrado */
+.filete{display:none;}
+h1{font-size:26px;font-weight:800;letter-spacing:-.6px;margin:0 0 4px;
+  text-align:center;}
+p.sub{margin:0 auto 6px;font-size:14px;color:var(--cinza);line-height:1.45;
+  text-align:center;max-width:300px;}
+form{margin-top:8px;}
+label{display:block;font-size:13px;font-weight:600;color:var(--tinta);
+  margin:16px 0 6px;}
+label .opc{font-weight:400;color:var(--cinza);}
+input{width:100%;padding:14px;font-size:17px;border:1px solid var(--borda);
+  border-radius:13px;background:#fbfbfd;color:var(--tinta);min-height:50px;
+  appearance:none;-webkit-appearance:none;transition:border-color .15s,box-shadow .15s;}
+input::placeholder{color:var(--cinza2);}
+input:focus{outline:none;border-color:var(--azul);background:#fff;
+  box-shadow:0 0 0 4px rgba(10,132,255,.15);}
+input:disabled{background:var(--fundo);color:var(--cinza);}
+.dica{font-size:12.5px;color:var(--cinza);margin:6px 0 0;}
+button{width:100%;margin-top:24px;padding:16px;font-size:17px;font-weight:700;
+  border:0;border-radius:14px;background:var(--grafite);color:#fff;min-height:52px;
+  cursor:pointer;font-family:inherit;transition:opacity .12s,transform .06s;
+  box-shadow:0 6px 18px rgba(16,18,20,.18);}
+button:active{opacity:.85;transform:scale(.99);}
+button[disabled]{opacity:.45;box-shadow:none;}
+a.botao{display:inline-block;margin-top:18px;padding:15px 24px;
+  background:var(--grafite);color:#fff;text-decoration:none;border-radius:14px;
+  font-weight:700;}
+.msg{margin-top:16px;padding:13px 15px;font-size:14px;border-radius:12px;line-height:1.45;}
+.msg.erro{background:#fff1f0;color:#c11;}
+.msg.ok{background:#eafaf0;color:#137a3e;}
+.erro{margin-top:16px;padding:13px 15px;border-radius:12px;
+  background:#fff1f0;color:#c11;font-size:14px;line-height:1.45;}
+.erro a,.links a{color:var(--azul-esc);font-weight:600;}
+.oculto{display:none;}
+.links{display:flex;justify-content:center;gap:20px;margin-top:22px;font-size:14px;}
+.estado{font-size:15px;padding:16px;border-radius:14px;margin:10px 0 4px;text-align:center;}
+.estado.ok{background:#eafaf0;color:#137a3e;}
+.estado.erro{background:#fff1f0;color:#c11;}
+.centro{text-align:center;}

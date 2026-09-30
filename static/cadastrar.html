@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101214">
+<title>AXIS — criar conta</title>
+<link rel="icon" href="/icons/favicon.ico">
+<link rel="stylesheet" href="/auth.css">
+</head>
+<body>
+  <main class="cartao">
+    <div class="marca"><img src="/icons/axis-symbol-black.png" alt=""><span>AXIS</span></div>
+    <h1>Criar conta</h1>
+    <p class="sub">Você receberá um e-mail para confirmar o endereço antes de entrar.</p>
+
+    <form id="form" autocomplete="on">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" autocomplete="email"
+             autocapitalize="none" autocorrect="off" inputmode="email" required>
+
+      <label for="nome">Nome</label>
+      <input id="nome" name="nome" autocomplete="name" required>
+
+      <label for="org">Escritório ou instituição <span class="opc">(opcional)</span></label>
+      <input id="org" name="organizacao" autocomplete="organization"
+             placeholder="Ex.: Escritório Vitalis Arquitetura">
+
+      <label for="local">Local de atuação <span class="opc">(opcional)</span></label>
+      <input id="local" name="local_atuacao"
+             placeholder="Ex.: Balneário Camboriú — SC">
+
+      <label for="senha">Senha</label>
+      <input id="senha" name="senha" type="password" autocomplete="new-password"
+             minlength="8" required>
+      <p class="dica">Mínimo de 8 caracteres.</p>
+
+      <button id="btn" type="submit">Criar conta</button>
+      <div id="msg" class="msg oculto"></div>
+    </form>
+
+    <div class="links"><a href="/login">Já tenho conta</a></div>
+  </main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+fetch('/api/sessao').then(r => r.json()).then(s => {
+  if (s.autenticado) location.href = '/';
+});
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('msg').classList.add('oculto');
+  $('btn').disabled = true;
+  $('btn').textContent = 'Enviando...';
+  try {
+    const fd = new FormData();
+    fd.append('email', $('email').value.trim());
+    fd.append('nome', $('nome').value.trim());
+    fd.append('organizacao', $('org').value.trim());
+    fd.append('local_atuacao', $('local').value.trim());
+    fd.append('senha', $('senha').value);
+    const r = await fetch('/api/cadastrar', { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      let txt = d.mensagem || 'Verifique seu e-mail para confirmar a conta.';
+      // Modo dev (sem SMTP): o servidor devolve o link para dar para testar.
+      if (d.modo_dev && d.link) {
+        txt += ' [modo dev] Link de verificação: ';
+        $('msg').className = 'msg ok';
+        $('msg').textContent = txt;
+        const a = document.createElement('a');
+        a.href = d.link; a.textContent = 'abrir';
+        $('msg').appendChild(a);
+        $('msg').classList.remove('oculto');
+      } else {
+        $('msg').className = 'msg ok';
+        $('msg').textContent = txt;
+        $('msg').classList.remove('oculto');
+      }
+    } else {
+      $('msg').className = 'msg erro';
+      $('msg').textContent = d.erro || 'Não foi possível criar a conta.';
+      $('msg').classList.remove('oculto');
+    }
+  } catch (err) {
+    $('msg').className = 'msg erro';
+    $('msg').textContent = 'Sem conexão com o servidor.';
+    $('msg').classList.remove('oculto');
+  } finally {
+    $('btn').disabled = false;
+    $('btn').textContent = 'Criar conta';
+  }
+};
+</script>
+</body>
+</html>

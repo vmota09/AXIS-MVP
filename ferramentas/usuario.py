@@ -49,19 +49,22 @@ def _pedir_senha() -> str | None:
 
 def comando_criar(args) -> int:
     bd = _abrir_banco()
-    usuario = args.usuario.strip().lower()
-    if not usuario:
-        print("Nome de usuário vazio.", file=sys.stderr)
+    email = contas.normalizar_email(args.usuario)
+    if not email:
+        print("Informe um e-mail válido (o e-mail é o identificador da conta).",
+              file=sys.stderr)
         return 1
-    if bd.hash_do_usuario(usuario) and not args.forcar:
-        print(f"'{usuario}' já existe. Use `senha {usuario}` para trocar a "
+    if bd.hash_do_usuario(email) and not args.forcar:
+        print(f"'{email}' já existe. Use `senha {email}` para trocar a "
               f"senha, ou --forcar para sobrescrever.", file=sys.stderr)
         return 1
     senha = _pedir_senha()
     if senha is None:
         return 1
-    bd.criar_usuario(usuario, contas.criar_hash(senha))
-    print(f"Conta '{usuario}' pronta.")
+    # Conta criada no servidor por quem tem acesso a ele já nasce verificada:
+    # não há e-mail a confirmar quando é a própria equipe cadastrando.
+    bd.criar_usuario(email, contas.criar_hash(senha), verificado=True)
+    print(f"Conta '{email}' pronta (e-mail já verificado).")
     if not os.getenv("AXIS_SEGREDO"):
         print("\nATENÇÃO: AXIS_SEGREDO não está definido no .env. Sem ele o\n"
               "servidor sorteia um segredo a cada reinício e todo mundo é\n"
@@ -73,15 +76,15 @@ def comando_criar(args) -> int:
 
 def comando_senha(args) -> int:
     bd = _abrir_banco()
-    usuario = args.usuario.strip().lower()
-    if not bd.hash_do_usuario(usuario):
-        print(f"'{usuario}' não existe.", file=sys.stderr)
+    email = contas.normalizar_email(args.usuario)
+    if not email or not bd.hash_do_usuario(email):
+        print(f"'{args.usuario.strip()}' não existe.", file=sys.stderr)
         return 1
     senha = _pedir_senha()
     if senha is None:
         return 1
-    bd.criar_usuario(usuario, contas.criar_hash(senha))
-    print(f"Senha de '{usuario}' trocada.")
+    bd.criar_usuario(email, contas.criar_hash(senha))
+    print(f"Senha de '{email}' trocada.")
     return 0
 
 

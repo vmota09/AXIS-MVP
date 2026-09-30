@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101214">
+<title>AXIS — verificar e-mail</title>
+<link rel="icon" href="/icons/favicon.ico">
+<link rel="stylesheet" href="/auth.css">
+</head>
+<body>
+  <main class="cartao centro">
+    <div class="marca"><img src="/icons/axis-symbol-black.png" alt=""><span>AXIS</span></div>
+    <h1>Verificação de e-mail</h1>
+    <div id="estado" class="estado">Confirmando...</div>
+    <div id="acao"></div>
+  </main>
+
+<script>
+const $ = id => document.getElementById(id);
+const token = new URLSearchParams(location.search).get('token');
+
+async function verificar() {
+  if (!token) {
+    $('estado').className = 'estado erro';
+    $('estado').textContent = 'Link inválido: token ausente.';
+    return;
+  }
+  try {
+    const fd = new FormData();
+    fd.append('token', token);
+    const r = await fetch('/api/verificar', { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      $('estado').className = 'estado ok';
+      $('estado').textContent = d.mensagem || 'E-mail verificado.';
+      $('acao').innerHTML = '<a class="botao" href="/login">Entrar</a>';
+    } else {
+      $('estado').className = 'estado erro';
+      $('estado').textContent = d.erro || 'Não foi possível verificar.';
+      $('acao').innerHTML = '<a class="botao" href="/cadastrar">Cadastrar de novo</a>';
+    }
+  } catch (err) {
+    $('estado').className = 'estado erro';
+    $('estado').textContent = 'Sem conexão com o servidor.';
+  }
+}
+verificar();
+</script>
+</body>
+</html>

@@ -20,8 +20,9 @@ from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
                                RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 
-from . import (anonimizar, banco, config, contas, contraste, evidencia,
-               exportar, rascunho, report, rules, saneamento, versao, vision)
+from . import (anonimizar, banco, config, contas, contraste, email_envio,
+               evidencia, exportar, rascunho, report, rules, saneamento,
+               versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -93,8 +94,16 @@ BD = banco.abrir(BANCO)
 
 # Rotas que funcionam sem login. Curta de propósito: tudo que não está aqui
 # exige sessão, então esquecer de proteger um endpoint novo falha fechado.
-ABERTAS = {"/api/saude", "/api/login", "/api/sessao", "/login", "/login.html"}
-PREFIXOS_ABERTOS = ("/icons/", "/manifest.webmanifest", "/favicon.ico")
+# O cadastro é aberto, então as rotas de criar conta, verificar e-mail e
+# recuperar senha entram aqui — elas SÃO a porta, não podem exigir sessão.
+ABERTAS = {
+    "/api/saude", "/api/login", "/api/sessao", "/login", "/login.html",
+    "/api/cadastrar", "/cadastrar", "/cadastrar.html",
+    "/api/verificar", "/verificar", "/verificar.html",
+    "/api/recuperar", "/recuperar", "/recuperar.html",
+    "/api/redefinir", "/redefinir", "/redefinir.html",
+}
+PREFIXOS_ABERTOS = ("/icons/", "/manifest.webmanifest", "/favicon.ico", "/auth.css")
 
 
 @app.middleware("http")
@@ -138,16 +147,29 @@ async def entrar(response: Response, usuario: str = Form(...),
     """Confere a senha e devolve o cookie de sessão.
 
     Mensagem única para usuário inexistente e senha errada: dizer qual dos
-    dois falhou entrega a lista de quem tem conta.
+    dois falhou entrega a lista de quem tem conta. O identificador é o e-mail;
+    o campo continua chamado `usuario` no formulário por compatibilidade.
     """
-    guardado = BD.hash_do_usuario(usuario.strip())
+    email = contas.normalizar_email(usuario) or usuario.strip().lower()
+    guardado = BD.hash_do_usuario(email)
     if not guardado or not contas.senha_confere(senha, guardado):
-        return JSONResponse({"erro": "usuário ou senha incorretos"},
+        return JSONResponse({"erro": "e-mail ou senha incorretos"},
                             status_code=401)
 
-    resposta = JSONResponse({"usuario": usuario.strip()})
+    # E-mail não verificado não entra. É o que dá sentido à verificação: sem
+    # esta trava, confirmar o e-mail seria decorativo. Mensagem específica
+    # (diferente da de senha errada) porque aqui a conta existe e a senha
+    # está certa — esconder isso só confundiria quem esqueceu de confirmar.
+    perfil = BD.usuario(email)
+    if perfil and not perfil["email_verificado"]:
+        return JSONResponse(
+            {"erro": "e-mail ainda não verificado",
+             "email_nao_verificado": True},
+            status_code=403)
+
+    resposta = JSONResponse({"usuario": email})
     resposta.set_cookie(
-        contas.COOKIE, contas.criar_sessao(usuario.strip()),
+        contas.COOKIE, contas.criar_sessao(email),
         max_age=contas.DURACAO_SESSAO,
         httponly=True,          # JavaScript da página não lê o cookie
         samesite="lax",         # não viaja em requisição de outro site
@@ -166,9 +188,240 @@ def sair():
 @app.get("/api/sessao")
 def sessao(request: Request):
     """Quem está logado. A tela usa isto para decidir o que mostrar."""
-    usuario = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
-    return {"usuario": usuario, "autenticado": usuario is not None,
-            "ha_usuarios": BD.contar_usuarios() > 0}
+    email = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
+    perfil = BD.usuario(email) if email else None
+    return {"usuario": email, "autenticado": email is not None,
+            "perfil": perfil, "ha_usuarios": BD.contar_usuarios() > 0}
+
+
+# ---------------------------------------------------------------------------
+# Cadastro aberto, verificação de e-mail e recuperação de senha
+# ---------------------------------------------------------------------------
+
+def _pagina(nome: str) -> HTMLResponse:
+    """Serve um HTML de `static/` por uma rota sem extensão."""
+    arquivo = BASE / "static" / f"{nome}.html"
+    if not arquivo.is_file():
+        return HTMLResponse(f"<h1>AXIS</h1><p>Página {nome} ausente.</p>",
+                            status_code=500)
+    return HTMLResponse(arquivo.read_text(encoding="utf-8"))
+
+
+@app.get("/cadastrar", response_class=HTMLResponse)
+def tela_cadastro():
+    return _pagina("cadastrar")
+
+
+@app.get("/verificar", response_class=HTMLResponse)
+def tela_verificar():
+    return _pagina("verificar")
+
+
+@app.get("/recuperar", response_class=HTMLResponse)
+def tela_recuperar():
+    return _pagina("recuperar")
+
+
+@app.get("/redefinir", response_class=HTMLResponse)
+def tela_redefinir():
+    return _pagina("redefinir")
+
+
+def _link_dev(token_link: str, enviado: bool) -> dict:
+    """Em modo dev (sem SMTP), devolve o link na resposta para poder testar.
+
+    Com SMTP configurado, NUNCA expõe o link — ele foi para o e-mail, e
+    devolvê-lo na API anularia a verificação (qualquer um leria o token da
+    resposta). Ver `app/email_envio.py`.
+    """
+    if enviado or email_envio.smtp_configurado():
+        return {}
+    return {"modo_dev": True, "link": token_link}
+
+
+@app.post("/api/cadastrar")
+async def cadastrar(email: str = Form(...), senha: str = Form(...),
+                    nome: str = Form(default=""),
+                    organizacao: str = Form(default=""),
+                    local_atuacao: str = Form(default="")):
+    """Cria uma conta e dispara o e-mail de verificação.
+
+    Cadastro é aberto. `organizacao` e `local_atuacao` são opcionais.
+    Resposta é a MESMA para e-mail novo e e-mail já cadastrado — dizer "já
+    existe" entrega a lista de quem tem conta. Se já existe e não está
+    verificado, reenvia a verificação; se já existe e está verificado, apenas
+    responde ok sem tocar na conta.
+    """
+    endereco = contas.normalizar_email(email)
+    if not endereco:
+        return JSONResponse({"erro": "informe um e-mail válido"},
+                            status_code=400)
+    if len(senha) < contas.MINIMO_SENHA:
+        return JSONResponse(
+            {"erro": f"a senha precisa ter ao menos {contas.MINIMO_SENHA} "
+                     f"caracteres"}, status_code=400)
+
+    nome_limpo = " ".join(nome.split())[:120] or None
+    org_limpa = " ".join(organizacao.split())[:120] or None
+    local_limpo = " ".join(local_atuacao.split())[:120] or None
+
+    existente = BD.usuario(endereco)
+    resposta_padrao = {
+        "ok": True,
+        "mensagem": "Se o e-mail for válido, enviamos um link de confirmação. "
+                    "Verifique sua caixa de entrada.",
+    }
+
+    if existente and existente["email_verificado"]:
+        # Conta já ativa: não sobrescreve senha nem perfil, não vaza que
+        # existe. Quem esqueceu a senha usa "recuperar", não "cadastrar".
+        return JSONResponse(resposta_padrao)
+
+    # Conta nova, ou existente ainda não verificada (reenvio da verificação,
+    # com a senha/dados mais recentes que a pessoa acabou de digitar).
+    BD.criar_usuario(endereco, contas.criar_hash(senha),
+                     nome=nome_limpo, organizacao=org_limpa,
+                     local_atuacao=local_limpo, verificado=False)
+    token = contas.token_verificacao(endereco)
+    link = email_envio.montar_link("/verificar", token)
+    enviado = email_envio.enviar_verificacao(endereco, link)
+    return JSONResponse({**resposta_padrao, **_link_dev(link, enviado)})
+
+
+@app.post("/api/verificar")
+async def verificar(token: str = Form(...)):
+    """Confirma o e-mail a partir do token do link. Torna a conta utilizável."""
+    endereco = contas.email_de_verificacao(token)
+    if not endereco:
+        return JSONResponse(
+            {"erro": "link de verificação inválido ou expirado. Faça o "
+                     "cadastro novamente para receber um novo link."},
+            status_code=400)
+    if not BD.usuario(endereco):
+        return JSONResponse({"erro": "conta não encontrada"}, status_code=404)
+    BD.marcar_verificado(endereco)
+    return JSONResponse({"ok": True, "usuario": endereco,
+                         "mensagem": "E-mail verificado. Você já pode entrar."})
+
+
+@app.post("/api/recuperar")
+async def recuperar(email: str = Form(...)):
+    """Dispara o e-mail de redefinição de senha.
+
+    Resposta idêntica exista ou não a conta — não confirma se o e-mail está
+    cadastrado. Só emite token para conta JÁ verificada: mandar reset para uma
+    conta nunca confirmada abriria caminho para tomar posse de um e-mail que
+    o dono ainda não provou ser seu.
+    """
+    endereco = contas.normalizar_email(email)
+    resposta_padrao = {
+        "ok": True,
+        "mensagem": "Se houver uma conta com este e-mail, enviamos um link "
+                    "para redefinir a senha.",
+    }
+    if not endereco:
+        return JSONResponse(resposta_padrao)
+
+    guardado = BD.hash_do_usuario(endereco)
+    perfil = BD.usuario(endereco)
+    if not guardado or not perfil or not perfil["email_verificado"]:
+        return JSONResponse(resposta_padrao)
+
+    token = contas.token_redefinicao(endereco, guardado)
+    link = email_envio.montar_link("/redefinir", token)
+    enviado = email_envio.enviar_redefinicao(endereco, link)
+    return JSONResponse({**resposta_padrao, **_link_dev(link, enviado)})
+
+
+@app.post("/api/redefinir")
+async def redefinir(token: str = Form(...), senha: str = Form(...)):
+    """Grava a nova senha a partir do token de redefinição.
+
+    O token está amarrado à senha atual (nonce): assim que a senha muda, o
+    próprio link usado deixa de valer — reset é de uso único sem tabela de
+    tokens. Ver `app/contas.py`.
+    """
+    if len(senha) < contas.MINIMO_SENHA:
+        return JSONResponse(
+            {"erro": f"a senha precisa ter ao menos {contas.MINIMO_SENHA} "
+                     f"caracteres"}, status_code=400)
+    # Lê o e-mail do token só para achar a conta e o hash atual; o nonce é
+    # validado logo abaixo por `email_de_redefinicao`.
+    dados = contas._ler_token(token, "redefinir")  # noqa: SLF001
+    endereco = dados["e"] if dados else None
+    if not endereco:
+        return JSONResponse(
+            {"erro": "link de redefinição inválido ou expirado. Peça um novo "
+                     "em 'Esqueci minha senha'."}, status_code=400)
+
+    guardado = BD.hash_do_usuario(endereco)
+    if not guardado or not contas.email_de_redefinicao(token, guardado):
+        return JSONResponse(
+            {"erro": "este link já foi usado ou expirou. Peça um novo em "
+                     "'Esqueci minha senha'."}, status_code=400)
+
+    BD.criar_usuario(endereco, contas.criar_hash(senha))
+    return JSONResponse({"ok": True,
+                         "mensagem": "Senha redefinida. Você já pode entrar."})
+
+
+@app.get("/api/perfil")
+def ver_perfil(request: Request):
+    """Dados da própria conta. Exige sessão (não está em ABERTAS)."""
+    email = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
+    perfil = BD.usuario(email) if email else None
+    if not perfil:
+        return JSONResponse({"erro": "sessão expirada ou ausente"},
+                            status_code=401)
+    return perfil
+
+
+@app.put("/api/perfil")
+async def editar_perfil(request: Request, nome: str = Form(default=""),
+                        organizacao: str = Form(default=""),
+                        local_atuacao: str = Form(default="")):
+    """Edita nome, organização e local de atuação da própria conta.
+
+    NÃO troca e-mail nem senha: e-mail é o identificador (mudá-lo exigiria
+    reverificar e migrar o histórico — fica fora deste escopo) e senha tem o
+    fluxo próprio de redefinição. String vazia limpa o campo.
+    """
+    email = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
+    if not email or not BD.usuario(email):
+        return JSONResponse({"erro": "sessão expirada ou ausente"},
+                            status_code=401)
+    BD.atualizar_perfil(email, nome=" ".join(nome.split())[:120],
+                        organizacao=" ".join(organizacao.split())[:120],
+                        local_atuacao=" ".join(local_atuacao.split())[:120])
+    return JSONResponse({"ok": True, "perfil": BD.usuario(email)})
+
+
+@app.post("/api/senha")
+async def trocar_senha(request: Request, senha_atual: str = Form(...),
+                       senha_nova: str = Form(...)):
+    """Troca a senha do próprio usuário logado.
+
+    Exige a senha ATUAL — é o que separa "trocar a própria senha" (usuário que
+    já provou identidade) de "redefinir senha esquecida" (fluxo por e-mail em
+    `/api/recuperar`). Sem conferir a atual, um cookie roubado bastaria para
+    trancar o dono para fora da conta.
+
+    Não altera e-mail nem o estado de verificação — `criar_usuario` sem
+    `verificado` preserva os dois. Ver `app/banco.py`.
+    """
+    email = contas.usuario_da_sessao(request.cookies.get(contas.COOKIE))
+    guardado = BD.hash_do_usuario(email) if email else None
+    if not email or not guardado:
+        return JSONResponse({"erro": "sessão expirada ou ausente"},
+                            status_code=401)
+    if not contas.senha_confere(senha_atual, guardado):
+        return JSONResponse({"erro": "senha atual incorreta"}, status_code=403)
+    if len(senha_nova) < contas.MINIMO_SENHA:
+        return JSONResponse(
+            {"erro": f"a nova senha precisa ter ao menos {contas.MINIMO_SENHA} "
+                     f"caracteres"}, status_code=400)
+    BD.criar_usuario(email, contas.criar_hash(senha_nova))
+    return JSONResponse({"ok": True, "mensagem": "Senha alterada."})
 
 
 # ---------------------------------------------------------------------------
