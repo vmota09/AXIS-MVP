@@ -1,40 +1,4 @@
-"""
-Envio de e-mail — verificação de cadastro e redefinição de senha.
-
-POR QUE `smtplib` DA STDLIB, E NENHUMA DEPENDÊNCIA NOVA
--------------------------------------------------------
-A regra de estilo do projeto é explícita: cada `pip install` é dívida. Enviar
-um e-mail de texto/HTML por SMTP cabe na biblioteca padrão (`smtplib` +
-`email.message`). Não entra `sendgrid`, `boto3` nem SDK de provedor — se um
-dia a equipe escolher um provedor por API HTTP, troca-se este módulo (mesmo
-padrão do `app/vision.py`, que fala com o Gemini por `urllib`), sem tocar no
-resto do login.
-
-MODO DEV: SEM SMTP CONFIGURADO, O LINK VAI PARA O LOG
------------------------------------------------------
-Verificação de e-mail e reset de senha precisam entregar um link. Em
-desenvolvimento local ninguém tem servidor SMTP à mão, e travar o cadastro
-por isso impediria testar o fluxo inteiro. Então: se `AXIS_SMTP_HOST` não
-estiver definido, NÃO tentamos enviar — o link é impresso no stderr (aparece
-no terminal e na aba Logs do serviço) e a função devolve `enviado=False`.
-Quem chama decide se expõe o link na resposta da API (só faz isso em modo
-dev, nunca com SMTP ligado — ver `app/main.py`).
-
-Falha de envio NUNCA derruba o fluxo: mesmo critério do resto do sistema
-(regra nº5 / disponibilidade). Um SMTP fora do ar não pode impedir o cadastro
-de ser gravado — o usuário reenvia a verificação depois.
-
-VARIÁVEIS DE AMBIENTE (ver `.env.exemplo`)
-------------------------------------------
-    AXIS_SMTP_HOST      host do servidor SMTP (ex.: smtp.gmail.com)
-    AXIS_SMTP_PORTA     porta (587 STARTTLS padrão; 465 SSL)
-    AXIS_SMTP_USUARIO   usuário de autenticação
-    AXIS_SMTP_SENHA     senha / app-password
-    AXIS_SMTP_DE        remetente (From:); cai para AXIS_SMTP_USUARIO
-    AXIS_URL_BASE       base pública do app, para montar o link do e-mail
-                        (ex.: https://axis.onrender.com). Sem ela, o link sai
-                        relativo e o modo dev ainda serve para testar.
-"""
+"""Envio de e-mail — verificação de cadastro e redefinição de senha."""
 
 import os
 import smtplib
@@ -55,10 +19,7 @@ def url_base() -> str:
 
 
 def montar_link(caminho: str, token: str) -> str:
-    """Monta o link do e-mail. Absoluto se AXIS_URL_BASE existe, senão relativo.
-
-    `caminho` já vem com a barra inicial (ex.: '/verificar').
-    """
+    """Monta o link do e-mail."""
     from urllib.parse import quote
     return f"{url_base()}{caminho}?token={quote(token)}"
 
@@ -77,8 +38,6 @@ def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
     msg.set_content(texto)
     msg.add_alternative(html, subtype="html")
 
-    # 465 é SSL direto; qualquer outra porta assume STARTTLS, que é o caso do
-    # 587 padrão. Cobre os dois modos que os provedores comuns oferecem.
     if porta == 465:
         contexto = ssl.create_default_context()
         with smtplib.SMTP_SSL(host, porta, context=contexto, timeout=20) as s:
@@ -96,14 +55,7 @@ def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
 
 def enviar(destino: str, assunto: str, texto: str,
            html: str | None = None) -> bool:
-    """Envia o e-mail. Devolve True se saiu pelo SMTP, False em modo dev/erro.
-
-    - Sem SMTP configurado: imprime o corpo no stderr (modo dev) e devolve
-      False, sem tentar rede.
-    - Com SMTP configurado e envio ok: devolve True.
-    - Com SMTP configurado mas envio falho: AVISO no stderr e devolve False —
-      nunca levanta, para não derrubar o cadastro por causa do e-mail.
-    """
+    """Envia o e-mail."""
     if not smtp_configurado():
         print(f"[e-mail modo dev] SMTP nao configurado — nao enviado.\n"
               f"  Para: {destino}\n  Assunto: {assunto}\n  {texto}",
@@ -119,9 +71,7 @@ def enviar(destino: str, assunto: str, texto: str,
         return False
 
 
-# ---------------------------------------------------------------------------
 # Mensagens prontas — texto simples + HTML sóbrio na paleta da marca
-# ---------------------------------------------------------------------------
 
 def _html_base(titulo: str, corpo: str, link: str, rotulo_botao: str) -> str:
     return f"""<!doctype html><html lang="pt-BR"><body style="margin:0;

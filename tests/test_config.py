@@ -40,8 +40,7 @@ def test_tolera_export_e_aspas(tmp_path, ambiente_limpo):
 
 
 def test_ambiente_vence_o_arquivo(tmp_path, ambiente_limpo):
-    """Regra crítica: em produção a chave vem do painel do serviço, e um
-    `.env` esquecido na imagem não pode sequestrar a configuração."""
+    """Regra crítica"""
     ambiente_limpo.setenv("AXIS_TESTE_X", "do ambiente")
     env = tmp_path / ".env"
     env.write_text("AXIS_TESTE_X=do arquivo\n", encoding="utf-8")

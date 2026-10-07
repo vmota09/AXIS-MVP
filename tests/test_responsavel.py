@@ -33,8 +33,7 @@ def test_vazio_nao_e_responsabilidade():
 
 
 def test_parcial_nunca_conta_como_responsabilidade():
-    """Regra nº5 aplicada ao campo jurídico: meia declaração é declaração
-    nenhuma. Sem isto o laudo sugeriria respaldo profissional inexistente."""
+    """Regra nº5 aplicada ao campo jurídico"""
     for faltando in COMPLETO:
         parcial = {k: v for k, v in COMPLETO.items() if k != faltando}
         d = responsavel.normalizar(parcial)

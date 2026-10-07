@@ -1,39 +1,15 @@
-# Núcleo — necessário para rodar
 fastapi>=0.115
 uvicorn[standard]>=0.32
 python-multipart>=0.0.12
-
-# Processamento de imagem (cálculo de LRV) — sem IA, sem GPU
 pillow>=11.0
 numpy>=2.0
-
-# Anonimização de rosto/placa (RNF05/LGPD) — Haar cascade, ver app/anonimizar.py.
-# Apache 2.0 (OpenCV) + MIT (empacotamento): livre para uso comercial fechado.
-# `headless` porque o servidor não tem tela e a variante completa arrasta GTK.
-# Travado em <5: o OpenCV 5 removeu o CascadeClassifier e as cascatas
-# empacotadas — com ele, a anonimização deixa de acontecer (sem quebrar nada,
-# o que é justamente o perigo). Migrar exige trocar o detector, não a versão.
-# O sistema sobe sem este pacote; as fotos só não são borradas, com AVISO no log.
+# <5: o OpenCV 5 removeu as cascatas Haar e a anonimização pararia em silêncio.
 opencv-python-headless<5
+psycopg[binary]>=3.2
+weasyprint>=63.0
 
 # Testes
 pytest>=8.0
-# Exigido pelo TestClient do Starlette, usado em tests/test_porta_de_entrada.py
-# para exercitar o middleware de login (que só dá para testar com um cliente
-# HTTP de verdade). Sem httpx o pytest falha na COLETA e a suíte inteira para
-# de rodar — não é dependência de produção, mas é de teste.
 httpx>=0.27
 
-# Postgres — só é usado se DATABASE_URL existir. Sem a variável, o sistema
-# roda em SQLite e nem importa este pacote. Vem instalado para que plugar um
-# Postgres gratuito depois seja só definir a variável, sem rebuild de imagem.
-psycopg[binary]>=3.2
-
-# PDF — opcional. O sistema funciona sem, entregando HTML.
-# No Linux exige libs do sistema: apt-get install libpango-1.0-0 libpangoft2-1.0-0
-weasyprint>=63.0
-
-# NÃO ADICIONE:
-#   ultralytics    -> AGPL-3.0, incompatível com uso comercial fechado
-#   torch          -> só no mês 3, e apenas no ambiente de treino (Colab)
-#   supabase       -> SQLite basta até haver usuário real
+# Não adicione ultralytics (AGPL-3.0, incompatível com uso comercial fechado).

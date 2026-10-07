@@ -1,15 +1,4 @@
-"""
-A aplicação sobe sem DATABASE_URL?
-
-Os testes de `test_banco.py` cobrem a camada de dados isoladamente. Este aqui
-cobre a pergunta que interessa no deploy: importar `app.main` num processo
-limpo funciona, e o resultado é SQLite com a tabela criada.
-
-Roda em subprocesso de propósito. `app.main` faz trabalho no import — cria
-pastas, abre o banco — e é exatamente esse trabalho que se quer testar. Num
-mesmo processo, o `sys.modules` guardaria a primeira importação e o segundo
-cenário testaria o estado do primeiro.
-"""
+"""A aplicação sobe sem DATABASE_URL?"""
 
 import json
 import os
@@ -55,9 +44,7 @@ def subir(tmp_path, **variaveis):
     return json.loads(marca[0].removeprefix("__AXIS__")), processo.stderr
 
 
-# ---------------------------------------------------------------------------
 # 1. Sem DATABASE_URL — o caminho padrão, local e no Render free
-# ---------------------------------------------------------------------------
 
 def test_sobe_sem_database_url(tmp_path):
     relatorio, _ = subir(tmp_path)
@@ -67,8 +54,6 @@ def test_sobe_sem_database_url(tmp_path):
 
 
 def test_sem_database_url_nao_reclama_no_log(tmp_path):
-    # O aviso de fallback só deve aparecer quando alguém PEDIU Postgres e ele
-    # falhou. Sem a variável, rodar em SQLite é o comportamento esperado.
     _, erros = subir(tmp_path)
     assert "AVISO" not in erros
 
@@ -85,7 +70,7 @@ def test_cria_o_arquivo_e_a_tabela_na_inicializacao(tmp_path):
             "PRAGMA table_info(auditorias)").fetchall()}
     assert "auditorias" in tabelas
     assert {"id", "criado_em", "local", "auditor", "responsavel", "indice",
-            "classificacao", "medicoes_json", "resultado_json"} == colunas
+            "classificacao", "medicoes_json", "resultado_json", "dono"} == colunas
 
 
 def test_banco_novo_responde_historico_vazio(tmp_path):
@@ -101,17 +86,13 @@ def test_todos_os_endpoints_registrados(tmp_path):
 
 
 def test_subir_duas_vezes_reaproveita_o_banco(tmp_path):
-    # CREATE TABLE IF NOT EXISTS: o segundo boot não pode quebrar nem zerar
-    # o que já estava lá.
     subir(tmp_path)
     relatorio, erros = subir(tmp_path)
     assert relatorio["motor"] == "sqlite"
     assert "AVISO" not in erros
 
 
-# ---------------------------------------------------------------------------
 # 2. Com DATABASE_URL — a aplicação continua subindo, dê no que der
-# ---------------------------------------------------------------------------
 
 def test_sobe_mesmo_com_database_url_quebrada(tmp_path):
     relatorio, erros = subir(

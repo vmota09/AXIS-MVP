@@ -672,7 +672,7 @@ aberto, não incluída aqui.
 
 ```bash
 pip install -r requirements.txt
-pytest                                    # 307 testes devem passar
+pytest                                    # 382 testes devem passar (out/2026)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -1462,6 +1462,8 @@ pagante.
 - **Mensagem única** para usuário inexistente e senha errada: dizer qual dos
   dois falhou entrega a lista de quem tem conta.
 - **Conta só se cria no servidor:** `python3 ferramentas/usuario.py criar NOME`.
+  *(Superado em set/2026: o cadastro passou a ser aberto, com verificação de
+  e-mail — ver "Pronto para publicar" abaixo. A CLI continua existindo.)*
   Senha pedida sem eco, nunca como argumento (argumento fica no histórico do
   shell e na lista de processos).
 
@@ -1495,6 +1497,87 @@ dois erros de configuração abaixo são invisíveis até doerem.
 `AXIS_USUARIO_INICIAL`, `AXIS_SENHA_INICIAL` e `AXIS_COOKIE_SEGURO=1` nos
 segredos do serviço; depois do primeiro acesso, trocar a senha e remover
 `AXIS_SENHA_INICIAL` do painel.
+
+## Pronto para publicar — bloqueadores fechados (out/2026)
+
+Análise "o que falta para postar o app" feita depois do cadastro aberto
+(commit `fed4e47`). Cinco bloqueadores; os de código foram fechados aqui.
+
+**1. Todo usuário via as auditorias de todos (o mais grave).** O commit do
+cadastro dizia "galeria do próprio usuário", mas o filtro nunca existiu:
+`/api/auditorias` listava o banco inteiro e `/api/exportar/tudo` baixava laudos,
+fotos e ART/RRT de todo mundo. Agora a tabela tem coluna `dono` (migração por
+`ADD COLUMN`, como as anteriores) e listagem, exportação, `/laudo/{id}` (HTML,
+JSON, PDF) e o rascunho de `/api/analisar` filtram pelo e-mail da sessão.
+- Laudo de outro usuário dá **404, não 403** — "existe, mas não é seu"
+  confirmaria o id.
+- Auditoria antiga com `dono` NULL **não aparece para ninguém**: falha fechada,
+  não há como saber de quem era.
+- `_usuario()` devolve `""` sem sessão, nunca `None` (que no banco significa
+  "sem filtro"). Se uma rota for aberta por engano, ela não entrega o banco.
+
+**2. A conta inicial do deploy nascia bloqueada.** `preparar_deploy.py` criava
+`AXIS_USUARIO_INICIAL` sem `verificado=True`; com a verificação de e-mail, o
+login respondia "e-mail não verificado" e o app publicado ficava trancado sem
+shell. Corrigido e travado em `tests/test_preparar_deploy.py`.
+
+**3. Laudo regenera do banco.** `/laudo/{id}` agora lê o `resultado_json` do
+banco quando o arquivo em `laudos/` sumiu (disco efêmero). O `resultado_json`
+já carrega as fotos embutidas, então o laudo regenerado sai igual. Com isso,
+`DATABASE_URL` sozinha passa a preservar laudos, não só a lista.
+
+**4. Limite de tentativas** (`app/limite.py`): login (por IP e por e-mail),
+cadastro, recuperação e rotas de token. Em memória, um processo — coerente com
+"sem cache, sem Redis". IP lido do **fim** do `X-Forwarded-For` (o começo é
+forjável; atrás do Render/ngrok o IP da conexão é o do proxy). Recusa por
+e-mail em "esqueci minha senha" é **silenciosa** (mesma resposta), senão
+revelaria que a conta existe. Tentativa recusada não conta, senão o dono
+legítimo ficaria bloqueado para sempre.
+
+**5. Termos e privacidade** (`static/privacidade.html`, rota `/privacidade`,
+aberta sem login). Aceite obrigatório no cadastro (só no cliente). O contato
+vem de `AXIS_CONTATO`; sem ele a página diz "contato ainda não definido" em vez
+de esconder a falta. **Texto escrito pela equipe técnica, não revisado por
+advogado.** Declara o envio das fotos (borradas) ao Google — no plano gratuito
+da API do Gemini o Google pode usar o conteúdo; com usuário real, ativar
+faturamento no AI Studio.
+
+**Outros:**
+- Tela de cadastro deixou de prometer e-mail em modo dev (`/api/sessao` informa
+  `email_modo_dev`) e rola até a caixa do link — no celular ela ficava abaixo
+  da dobra e passava despercebida (aconteceu no primeiro teste real).
+- `preparar_deploy.py` avisa no log quando falta SMTP ou `AXIS_CONTATO`.
+- **A suíte não lê mais o `.env` local** (`AXIS_SEM_ENV`, definido no
+  `conftest.py`). Com `AXIS_COOKIE_SEGURO=1` no `.env`, cinco testes de login
+  falhavam só na máquina de quem tinha a variável — o `reload` do `main`
+  desfazia o `monkeypatch.delenv`.
+- `render.yaml`: blueprint do Render **Starter + disco de 1 GB** em `/data`. O
+  disco persistente só existe em plano pago; com ele o SQLite funciona sem
+  banco externo. Depois do deploy, conferir em `/api/versao` que `dados` é
+  `/data`.
+
+**O que continua com a equipe (não é código):** criar o serviço no Render,
+configurar SMTP, definir `AXIS_CONTATO`, ativar faturamento do Gemini, revisar
+o texto de privacidade, e a validação normativa com o Marcos
+(`VERIFICADO_CONTRA_NORMA_OFICIAL` segue `False`; o laudo já se declara
+"documento preliminar"). Testar memória com fotos reais de 12 MP no plano de
+512 MB antes de divulgar.
+
+## Limpeza do repositório (out/2026)
+
+O repositório passou a conter só o app. **Removidos:** `Claude outputs/`
+(pitch, roteiro, laudos de exemplo, prints), `marca/` (ativos brutos; os
+ícones em uso estão em `static/icons/`), as fichas de validação normativa,
+`AGENTS.md`, `.kiro/`, `rodar.sh` e `exemplo.py`. O que vale guardar foi para
+o Google Drive, pasta **AXIS — Documentos**: deck do pitch, roteiro de fala,
+estado do projeto, laudo de exemplo, fichas do Marcos (PDF preenchível e
+DOCX) e o símbolo da marca em PNG. Referências a esses arquivos nas seções
+acima são histórico.
+
+Comentários e docstrings foram reduzidos ao "porquê" que evita regressão, em
+uma a três linhas; a explicação longa de cada decisão vive neste arquivo.
+Ao escrever código novo, siga o mesmo padrão: comentário curto no código,
+contexto aqui.
 
 ## Contexto do projeto
 

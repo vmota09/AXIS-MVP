@@ -1,9 +1,4 @@
-"""
-Testes do motor de regras.
-
-Estes testes são a garantia do RNF02. Se alguém (humano ou IA) alterar um
-limite normativo por engano, o teste quebra. Rode `pytest` antes de todo commit.
-"""
+"""Testes do motor de regras."""
 
 import pytest
 
@@ -12,9 +7,7 @@ from app import rules
 from app.rules import STATUS_CONFORME, STATUS_NAO_CONFORME, STATUS_NAO_AVALIADO
 
 
-# ---------------------------------------------------------------------------
 # 1. As constantes da norma não podem mudar sem intenção explícita
-# ---------------------------------------------------------------------------
 
 def test_constantes_normativas_congeladas():
     assert N.RAMPA_INCLINACAO_MAX.maximo == 8.33
@@ -32,9 +25,7 @@ def test_parametros_sao_imutaveis():
         N.RAMPA_INCLINACAO_MAX.maximo = 99.0  # dataclass frozen
 
 
-# ---------------------------------------------------------------------------
 # 2. Conversão graus <-> percentual (a ponte entre o celular e a norma)
-# ---------------------------------------------------------------------------
 
 def test_conversao_graus_percentual():
     # 8,33% corresponde a ~4,764 graus
@@ -51,9 +42,7 @@ def test_45_graus_e_100_por_cento():
     assert N.graus_para_percentual(45.0) == pytest.approx(100.0)
 
 
-# ---------------------------------------------------------------------------
 # 3. Rampa
-# ---------------------------------------------------------------------------
 
 def test_rampa_no_limite_exato_e_conforme():
     r = rules.verificar_rampa(8.33)[0]
@@ -96,9 +85,7 @@ def test_rampa_sem_medicao_nao_avaliada():
     assert r.valor_medido is None
 
 
-# ---------------------------------------------------------------------------
 # 4. Soleira / desnível — as três faixas
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("mm,esperado", [
     (0.0, STATUS_CONFORME),
@@ -122,9 +109,7 @@ def test_soleira_entre_5_e_20_recomenda_chanfro():
     assert "chanfro" in r.recomendacao.lower()
 
 
-# ---------------------------------------------------------------------------
 # 5. Porta e maçaneta
-# ---------------------------------------------------------------------------
 
 def test_porta_no_limite():
     assert rules.verificar_numerico(N.PORTA_VAO_LIVRE, 0.80).status == STATUS_CONFORME
@@ -141,9 +126,7 @@ def test_macaneta_alavanca_aprovada():
     assert r.status == STATUS_CONFORME
 
 
-# ---------------------------------------------------------------------------
 # 6. Auditoria completa
-# ---------------------------------------------------------------------------
 
 AUDITORIA_BOA = {
     "local": "Estabelecimento fictício conforme",
@@ -203,8 +186,6 @@ def test_criterio_ausente_nao_e_inventado():
 
 def test_auditoria_vazia_nao_quebra():
     r = rules.auditar({})
-    # `None`, e não 0.0: sem nada avaliado não existe índice para mostrar.
-    # Ver `test_sem_criterio_avaliado_nao_existe_indice` mais abaixo.
     assert r["indice_conformidade"] is None
     assert r["classificacao"] == "SEM DADOS"
 
@@ -230,16 +211,10 @@ def test_determinismo():
     assert a == b
 
 
-# ---------------------------------------------------------------------------
 # Cobertura — a trava contra "100% CONFORME" tendo olhado quase nada
-# ---------------------------------------------------------------------------
 
 def test_conformidade_com_cobertura_baixa_nao_diz_conforme():
-    """O falso "conforme" por omissão, medido na rodada 01 com fotos reais.
-
-    Um laudo de piso tátil saiu "100% — CONFORME" tendo avaliado 1 critério de
-    17. O índice não estava errado; a palavra ao lado dele estava.
-    """
+    """O falso "conforme" por omissão, medido na rodada 01 com fotos reais."""
     r = rules.auditar({"local": "X", "contraste_lrv_pontos": 45})
     assert r["indice_conformidade"] == 100.0
     assert r["criterios_avaliados"] == 1
@@ -275,17 +250,10 @@ def test_cobertura_nunca_passa_de_um():
     assert 0.0 <= r["cobertura"] <= 1.0
 
 
-# ---------------------------------------------------------------------------
 # O número grande do laudo — o que ele pode e não pode dizer
-# ---------------------------------------------------------------------------
 
 def test_sem_criterio_avaliado_nao_existe_indice():
-    """Uma foto que não permitiu avaliar nada não vale um "0%".
-
-    0,0 é um número, e número grande no topo do laudo é lido como nota. "0%"
-    ao lado de "SEM DADOS" se lê como "totalmente inacessível" — quando
-    significa "não consegui medir". Inventar zero é inventar medição.
-    """
+    """Uma foto que não permitiu avaliar nada não vale um "0%"."""
     r = rules.auditar({"local": "Foto qualquer"})
     assert r["indice_conformidade"] is None
     assert r["classificacao"] == "SEM DADOS"

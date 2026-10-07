@@ -1,9 +1,4 @@
-"""
-Testes da identificação de versão.
-
-O que estes testes protegem: o endpoint /api/versao nunca pode inventar um
-hash nem quebrar. Versão errada leva a depurar código que não está no ar.
-"""
+"""Testes da identificação de versão."""
 
 import pytest
 
@@ -15,11 +10,7 @@ SHA = "3f2a1b9c4d5e6f708192a3b4c5d6e7f809a1b2c3"
 
 @pytest.fixture(autouse=True)
 def ambiente_limpo(monkeypatch, tmp_path):
-    """Isola os testes do ambiente real: nem AXIS_COMMIT, nem Space, nem .git.
-
-    Sem isto, rodar o pytest dentro de um clone git já faria os testes lerem o
-    commit da máquina — e o teste do caso "desconhecido" tentaria a rede.
-    """
+    """Isola os testes do ambiente real"""
     monkeypatch.delenv("AXIS_COMMIT", raising=False)
     monkeypatch.delenv("SPACE_ID", raising=False)
     monkeypatch.setattr(versao, "BASE", tmp_path)
@@ -32,9 +23,7 @@ def escrever(caminho, conteudo):
     caminho.write_text(conteudo, encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
 # 1. Sem fonte nenhuma: admite que não sabe
-# ---------------------------------------------------------------------------
 
 def test_sem_fonte_nao_inventa_commit():
     dados = versao.atual("0.1.0")
@@ -52,9 +41,7 @@ def test_saida_e_serializavel_em_json():
     json.dumps(versao.atual("0.1.0"))
 
 
-# ---------------------------------------------------------------------------
 # 2. AXIS_COMMIT (build arg) tem prioridade sobre tudo
-# ---------------------------------------------------------------------------
 
 def test_variavel_de_ambiente_e_usada(monkeypatch):
     monkeypatch.setenv("AXIS_COMMIT", SHA)
@@ -81,9 +68,7 @@ def test_aceita_sha_curto(monkeypatch):
     assert versao.atual("0.1.0")["commit"] == "3f2a1b9"
 
 
-# ---------------------------------------------------------------------------
 # 3. Leitura do .git — sem chamar o binário `git`, que não existe na imagem
-# ---------------------------------------------------------------------------
 
 def test_head_destacado(tmp_path):
     escrever(tmp_path / ".git" / "HEAD", SHA + "\n")
@@ -129,9 +114,7 @@ def test_git_corrompido_nao_quebra(tmp_path):
     assert versao.atual("0.1.0")["fonte"] == "desconhecido"
 
 
-# ---------------------------------------------------------------------------
 # 4. Hugging Face: só consulta a rede dentro de um Space
-# ---------------------------------------------------------------------------
 
 def test_sem_space_id_nao_toca_na_rede(monkeypatch):
     def explodir(*args, **kwargs):
@@ -147,8 +130,6 @@ def test_commit_em_execucao_vem_do_hub(monkeypatch):
                         lambda espaco: {"sha": "a" * 40,
                                         "runtime": {"sha": SHA}})
     dados = versao.atual("0.1.0")
-    # O que interessa é o commit em execução (runtime), não o topo do repo:
-    # entre o push e o fim do rebuild os dois são diferentes.
     assert dados["commit"] == SHA
     assert dados["fonte"] == "hugging_face"
     assert dados["space"] == "ifc/axis"

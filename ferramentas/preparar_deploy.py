@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""
-Checagem de arranque para o contêiner publicado.
-
-Existe porque o Hugging Face Spaces e o Render não dão shell: sem isto, um
-AXIS publicado sem `AXIS_SEGREDO` desloga todo mundo a cada reinício, e um
-publicado sem nenhuma conta fica **trancado para sempre** — o portão funciona
-e barra até quem o publicou.
-
-Duas decisões de severidade diferente, de propósito:
-
-- **Sem `AXIS_SEGREDO`, o contêiner NÃO sobe.** É erro de configuração de
-  deploy, que aparece no log no momento do deploy, com o operador na frente do
-  painel. Deixar subir trocaria uma falha visível por sessões morrendo em
-  silêncio semanas depois, com o auditor em campo.
-- **Sem conta, o contêiner SOBE e grita.** Pode ser o primeiro deploy, com a
-  conta a caminho pelas variáveis abaixo; derrubar aqui atrapalharia mais do
-  que ajuda.
-
-Conta inicial (opcional): defina `AXIS_USUARIO_INICIAL` e
-`AXIS_SENHA_INICIAL` no painel de segredos do serviço. Só é criada se **não
-houver nenhuma conta** — nunca sobrescreve uma existente, então a variável
-esquecida no painel não reabre uma senha antiga.
-"""
+"""Checagem de arranque para o contêiner publicado."""
 
 import os
 import sys
@@ -31,9 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def main() -> int:
-    # Carrega o `.env` antes de checar, para avaliar exatamente a mesma
-    # configuração que a aplicação vai enxergar. No contêiner não há `.env` e
-    # isto é um no-op; localmente, evita acusar falta de segredo que existe.
     from app import config
     config.carregar_env(Path(__file__).resolve().parent.parent / ".env")
 
@@ -49,18 +24,28 @@ def main() -> int:
     from app import banco, contas, main as aplicacao
 
     bd = banco.abrir(aplicacao.BANCO)
-    # `contar_usuarios` do próprio banco: a regra de stack diz que todo
-    # acesso ao banco passa por `app/banco.py`, e vale aqui também.
     contas_existentes = bd.contar_usuarios()
 
     usuario = os.getenv("AXIS_USUARIO_INICIAL", "").strip()
     senha = os.getenv("AXIS_SENHA_INICIAL", "")
     if not contas_existentes and usuario and senha:
-        bd.criar_usuario(usuario, contas.criar_hash(senha))
+        bd.criar_usuario(usuario, contas.criar_hash(senha), verificado=True)
         contas_existentes = 1
         print(f"Conta inicial '{usuario}' criada. Troque a senha depois do "
               "primeiro acesso e remova AXIS_SENHA_INICIAL do painel.",
               flush=True)
+
+    from app import email_envio
+    if not email_envio.smtp_configurado():
+        print("AVISO: AXIS_SMTP_HOST não definido — e-mail em MODO DEV.\n"
+              "  Nenhum e-mail sai, e o link de confirmação aparece na tela:\n"
+              "  qualquer pessoa confirma qualquer endereço. Configure\n"
+              "  AXIS_SMTP_* e AXIS_URL_BASE antes de abrir o cadastro.",
+              file=sys.stderr, flush=True)
+    if not os.getenv("AXIS_CONTATO", "").strip():
+        print("AVISO: AXIS_CONTATO não definido — a página /privacidade\n"
+              "  aparece sem canal de contato, o que a LGPD exige.",
+              file=sys.stderr, flush=True)
 
     if not contas_existentes:
         print("AVISO: nenhuma conta cadastrada — o app vai barrar todo mundo,\n"

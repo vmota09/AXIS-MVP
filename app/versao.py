@@ -1,25 +1,4 @@
-"""
-Que commit está no ar?
-
-Pergunta operacional chata de responder e que custa caro errar: o Space
-reconstrói sozinho a cada push, e sem isto não há como saber se o que está
-rodando no celular já tem a correção que você acabou de subir — ou se você
-está depurando código que ainda não foi publicado.
-
-São três fontes, tentadas nesta ordem:
-
-1. `AXIS_COMMIT` — gravado na imagem pelo build (veja o `Dockerfile`).
-   Resposta exata para qualquer imagem construída por você.
-2. O `.git` do repositório — vale em desenvolvimento local. Lido direto dos
-   arquivos, sem chamar o binário `git`, que não existe na imagem slim.
-3. A API do Hugging Face — dentro de um Space, `SPACE_ID` está no ambiente e o
-   Hub informa qual commit está *em execução*. É a única fonte que não depende
-   de nada ter sido preparado no build, e por isso a que salva o deploy.
-
-Nenhuma delas disponível: `fonte` vira `"desconhecido"` e `commit` vira `null`.
-Nunca devolvemos um hash aproximado — é a regra 3 do CLAUDE.md aplicada ao
-deploy: versão inventada é pior que versão ausente.
-"""
+"""Que commit está no ar?"""
 
 import json
 import os
@@ -28,8 +7,6 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 
-# Aceita hash completo ou abreviado. Serve para descartar lixo do ambiente
-# ("dev", "latest", string vazia) antes de anunciá-lo como versão.
 _FORMATO_SHA = re.compile(r"[0-9a-f]{7,40}")
 
 _sha_hf: str | None = None
@@ -69,17 +46,10 @@ def _valido(texto: str) -> str | None:
     return texto if _FORMATO_SHA.fullmatch(texto) else None
 
 
-# ---------------------------------------------------------------------------
 # Fonte 2: o .git do repositório
-# ---------------------------------------------------------------------------
 
 def _do_git() -> str | None:
-    """Lê o HEAD direto dos arquivos do .git.
-
-    Sem subprocesso de propósito: a imagem `python:slim` não traz o `git`, e
-    chamar binário que pode não existir é uma forma boba de derrubar um
-    endpoint cujo único trabalho é informar um número.
-    """
+    """Lê o HEAD direto dos arquivos do .git."""
     try:
         git = BASE / ".git"
 
@@ -115,13 +85,10 @@ def _do_git() -> str | None:
         return None
 
 
-# ---------------------------------------------------------------------------
 # Fonte 3: a API do Hugging Face
-# ---------------------------------------------------------------------------
 
 def _consultar_hub(espaco: str) -> dict:
-    """Metadados do Space no Hub. Isolado numa função para poder ser testado
-    sem rede."""
+    """Metadados do Space no Hub."""
     import urllib.request
 
     url = f"https://huggingface.co/api/spaces/{espaco}"
@@ -130,12 +97,7 @@ def _consultar_hub(espaco: str) -> dict:
 
 
 def _do_hugging_face() -> str | None:
-    """Pergunta ao Hub qual commit o Space está executando.
-
-    O resultado fica em cache: para o commit mudar é preciso um rebuild, e o
-    rebuild reinicia o processo inteiro. Falha não entra em cache — timeout de
-    rede não deve condenar o endpoint a responder "desconhecido" para sempre.
-    """
+    """Pergunta ao Hub qual commit o Space está executando."""
     global _sha_hf, _hf_consultado
 
     espaco = os.getenv("SPACE_ID")
@@ -149,9 +111,6 @@ def _do_hugging_face() -> str | None:
     except Exception:  # noqa: BLE001 — sem versão é melhor que endpoint quebrado
         return None
 
-    # `runtime.sha` é o commit que está de fato rodando; `sha` é o topo do
-    # repositório. Entre o push e o fim do rebuild os dois são diferentes, e
-    # quem pergunta quer saber o que está no ar.
     runtime = dados.get("runtime") or {}
     sha = _valido(runtime.get("sha") or dados.get("sha") or "")
     if sha:

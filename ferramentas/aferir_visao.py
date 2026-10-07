@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""
-Aferição da camada de visão — mede a acurácia do VLM contra gabarito humano.
-
-PARA QUE SERVE
---------------
-Entregável da semana 3 do README: "anotar quantas vezes acertou por elemento.
-Esse número é a linha de base do seu modelo futuro". Sem essa medida não há
-como saber se trocar o Gemini pelo RF-DETR treinado melhorou ou piorou nada,
-nem como responder a banca e edital quando perguntarem a acurácia do sistema.
-
-Esta é uma ferramenta de bancada, não parte do serviço. Fica fora de `app/`
-de propósito: nada aqui roda em produção.
-
-COMO USAR
----------
-    # 1. gera a planilha em branco para você preencher olhando as fotos
-    python3 ferramentas/aferir_visao.py gabarito fotos/ -o gabarito.csv
-
-    # 2. preencha gabarito.csv à mão: 1 para sim, 0 para não, vazio para
-    #    "não dá para dizer por esta foto" (essa célula sai da conta)
-
-    # 3. roda o VLM e compara
-    python3 ferramentas/aferir_visao.py rodar fotos/ --gabarito gabarito.csv
-
-O PONTO MAIS IMPORTANTE DO RELATÓRIO
-------------------------------------
-A taxa de acerto sozinha engana. O relatório separa FALSO POSITIVO de FALSO
-NEGATIVO porque, pela regra nº5 do CLAUDE.md, os dois erros não têm o mesmo
-peso: dizer que existe rampa onde não existe é atestar acessibilidade que não
-há. Um detector com 90% de acerto e falso positivo alto é pior, para este
-produto, que um de 80% que erra para o lado cauteloso.
-"""
+"""Aferição da camada de visão — mede a acurácia do VLM contra gabarito humano."""
 
 import argparse
 import csv
@@ -46,8 +15,6 @@ from app import anonimizar, config, vision  # noqa: E402
 
 EXTENSOES = {".jpg", ".jpeg", ".png", ".webp"}
 
-# Campos booleanos avaliados. `macaneta_tipo` fica de fora da conta de
-# booleano porque é categórico — é relatado à parte.
 BOOLEANOS = [
     "tem_rampa",
     "tem_degrau_entrada",
@@ -65,9 +32,7 @@ def fotos_de(pasta: Path) -> list[Path]:
     return sorted(p for p in pasta.rglob("*") if p.suffix.lower() in EXTENSOES)
 
 
-# ---------------------------------------------------------------------------
 # comando: gabarito
-# ---------------------------------------------------------------------------
 
 def comando_gabarito(args) -> int:
     fotos = fotos_de(args.pasta)
@@ -75,8 +40,6 @@ def comando_gabarito(args) -> int:
         print(f"Nenhuma foto em {args.pasta}", file=sys.stderr)
         return 1
     with open(args.saida, "w", newline="", encoding="utf-8-sig") as f:
-        # utf-8-sig porque o Excel em português abre utf-8 puro com acento
-        # quebrado — mesmo motivo documentado em `app/exportar.py`.
         w = csv.writer(f, delimiter=";")
         w.writerow(COLUNAS)
         for foto in fotos:
@@ -86,9 +49,7 @@ def comando_gabarito(args) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------
 # comando: rodar
-# ---------------------------------------------------------------------------
 
 def ler_gabarito(caminho: Path) -> dict[str, dict]:
     with open(caminho, newline="", encoding="utf-8-sig") as f:
@@ -96,12 +57,7 @@ def ler_gabarito(caminho: Path) -> dict[str, dict]:
 
 
 def _bool_do_gabarito(valor: str | None):
-    """Célula do gabarito para booleano. Vazio ou lixo vira None (não conta).
-
-    Não inventar valor é a regra nº3 do CLAUDE.md, e ela vale também para a
-    ferramenta de medição: um gabarito preenchido pela metade que "chuta" o
-    resto produz uma acurácia bonita e falsa.
-    """
+    """Célula do gabarito para booleano."""
     if valor is None:
         return None
     v = valor.strip().lower()
@@ -130,9 +86,6 @@ def comando_rodar(args) -> int:
     for i, foto in enumerate(fotos, 1):
         print(f"[{i}/{len(fotos)}] {foto.name}", flush=True)
 
-        # Anonimiza antes de enviar, igual ao caminho de produção descrito no
-        # CLAUDE.md: é a versão borrada que sobe para o Gemini. Uma bancada
-        # que mandasse o original mediria um sistema diferente do que roda.
         seguro, _ = anonimizar.anonimizar(foto.read_bytes(), foto.name)
         temporario = foto.parent / f".aferir_{foto.name}"
         temporario.write_bytes(seguro)
@@ -152,9 +105,6 @@ def comando_rodar(args) -> int:
 
     if not linhas:
         print("\nNenhuma foto analisada com sucesso.", file=sys.stderr)
-        # 503/429 em todas as fotos é sobrecarga do lado do modelo, não erro de
-        # configuração. Dizer isso evita a caçada errada — foi o que aconteceu
-        # na primeira tentativa de rodar a bancada.
         if any("503" in m or "429" in m or "UNAVAILABLE" in m for m in motivos):
             print("\nO modelo respondeu 'sobrecarregado' em todas as tentativas.\n"
                   "Isso é temporário e do lado do Google — a chave e o modelo\n"
@@ -167,9 +117,6 @@ def comando_rodar(args) -> int:
     _salvar_previsoes(args.saida, linhas)
     print(f"\n{args.saida} gravado — {len(linhas)} fotos, {falhas} falhas.")
     if falhas:
-        # Rodada parcial ainda mede alguma coisa, mas a taxa sai sobre menos
-        # fotos do que você acha. Dizer em voz alta evita comparar duas
-        # rodadas com denominadores diferentes sem perceber.
         print(f"ATENÇÃO: {falhas} foto(s) não foram analisadas. As taxas "
               f"abaixo são sobre as {len(linhas)} que passaram, não sobre o "
               f"conjunto inteiro.", file=sys.stderr)
@@ -251,17 +198,10 @@ def _relatorio(linhas: list[dict], gabarito: dict[str, dict]) -> None:
             if confiancas.count(n)))
 
 
-# ---------------------------------------------------------------------------
 # comando: modelos
-# ---------------------------------------------------------------------------
 
 def comando_modelos(args) -> int:
-    """Lista os modelos que ESTA chave alcança, e quais servem ao AXIS.
-
-    Existe porque "modelo sobrecarregado" e "modelo que não existe mais" dão
-    erros diferentes mas a mesma sensação de que nada funciona. Com a lista na
-    mão dá para trocar `AXIS_VLM_MODELO` no `.env` sem chutar nome.
-    """
+    """Lista os modelos que ESTA chave alcança, e quais servem ao AXIS."""
     import json as _json
     import urllib.error
     import urllib.request
@@ -271,8 +211,6 @@ def comando_modelos(args) -> int:
         print("GEMINI_API_KEY não configurada.", file=sys.stderr)
         return 1
 
-    # Chave no cabeçalho, nunca na URL: URL vai para log de servidor e
-    # histórico de shell.
     req = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models",
         headers={"x-goog-api-key": chave})

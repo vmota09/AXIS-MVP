@@ -1,46 +1,13 @@
-"""
-Higiene do que chega do navegador, antes de virar auditoria.
+"""Higiene do que chega do navegador.
 
-POR QUE ESTE MÓDULO EXISTE
---------------------------
-Sondagem do endpoint com entradas hostis (set/2026) encontrou um padrão: o
-sistema confiava no formato do payload. `payload` que não era JSON, que era
-uma lista, ou que trazia `"abc"` num campo numérico derrubavam a requisição
-com **HTTP 500**. Isso quebra a regra nº3 do CLAUDE.md, que manda campo
-ausente ou inválido virar "não avaliado" — nunca estourar, nunca inventar.
-
-E 500 não é só feio: é o auditor em campo perdendo a captura por causa de um
-caractere, sem nenhuma mensagem que ajude.
-
-O CRITÉRIO AQUI É UM SÓ
------------------------
-**Dado que não dá para confiar vira ausente, não vira zero.** Um campo com
-lixo é indistinguível de um campo não preenchido — e é assim que ele é
-tratado. O motor de regras já sabe lidar com ausência; o que ele não sabe é
-lidar com `"abc"` onde deveria haver metro.
-
-O QUE É RECUSADO, E POR QUÊ
----------------------------
-- **Booleano em campo numérico.** Em Python `True` é `1`, então `True` num
-  campo de metros passaria como 1,00 m em silêncio. É dado falso.
-- **Infinito e NaN.** Vêm de `1e309` e de JSON torto, atravessam comparação
-  sem erro e produzem laudo sem sentido.
-- **Texto em campo numérico.** Mesmo "8,33": converter aqui seria adivinhar a
-  intenção de quem digitou, e adivinhação é o que a regra nº3 proíbe.
-- **Texto gigante.** Sem teto, um campo de 20 mil caracteres entra no banco,
-  no laudo e no PDF. Não é ataque — é colar sem querer.
+Valor inválido em campo conhecido vira ausente, nunca zero (regra nº3).
 """
 
 import json
 import math
 
-# Teto de texto livre. Generoso para endereço com complemento, apertado o
-# bastante para o laudo continuar um documento.
 LIMITE_TEXTO = 300
 
-# Campos numéricos que o motor de regras consulta. A lista vive aqui, e não é
-# derivada de `rules`, para que este módulo não precise importar a norma: é
-# higiene de transporte, não regra normativa.
 CAMPOS_NUMERICOS = (
     "rampa_inclinacao_pct", "rampa_desnivel_m", "rampa_largura_m",
     "soleira_desnivel_mm", "calcada_faixa_livre_m", "calcada_altura_livre_m",
@@ -64,11 +31,7 @@ class PayloadInvalido(ValueError):
 
 
 def ler_payload(bruto: str) -> dict:
-    """Converte o campo `payload` do formulário em dicionário.
-
-    Levanta `PayloadInvalido` com mensagem em português. Quem chama responde
-    400, não 500: erro de quem enviou, não falha do servidor.
-    """
+    """Converte o campo `payload` do formulário em dicionário."""
     try:
         dados = json.loads(bruto)
     except (TypeError, ValueError):
@@ -108,15 +71,7 @@ def _booleano(valor):
 
 
 def limpar(medicoes: dict) -> dict:
-    """Devolve só o que é utilizável, no tipo certo.
-
-    Chave com valor inválido some do dicionário — some, e não vira zero. Para
-    o motor de regras, sumir é exatamente "não avaliado".
-
-    Chaves desconhecidas são preservadas como vieram: `lrv_amostras` é um
-    dicionário aninhado com validação própria em `app/contraste.py`, e não
-    cabe a este módulo conhecer o formato de cada uma.
-    """
+    """Devolve só o que é utilizável, no tipo certo."""
     limpo = {}
     for chave, valor in medicoes.items():
         if chave in CAMPOS_NUMERICOS:

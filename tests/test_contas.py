@@ -1,6 +1,4 @@
-"""
-Login mínimo: senha, sessão assinada e a porta que bloqueia o resto.
-"""
+"""Login mínimo"""
 
 import time
 

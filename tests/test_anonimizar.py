@@ -1,19 +1,4 @@
-"""
-Anonimização de rosto e placa (RNF05 / LGPD).
-
-Duas perguntas importam aqui, e são opostas:
-
-1. Quando o detector acha algo, a foto que chega ao disco está borrada?
-2. Quando ele não acha nada — ou quebra — a foto passa mesmo assim?
-
-A segunda é tão importante quanto a primeira: o auditor está na rua, e perder
-a captura por causa de uma cascata que não carregou seria pior do que salvar
-uma foto de fachada vazia sem borrão.
-
-Na maior parte dos testes o detector é substituído por um duplo, para que a
-falha aponte para o nosso código e não para a acurácia do Haar. A cascata de
-verdade é exercida à parte, contra um rosto sintético que ela reconhece.
-"""
+"""Anonimização de rosto e placa (RNF05 / LGPD)."""
 
 import io
 import json
@@ -30,19 +15,13 @@ try:
 except ImportError:
     TEM_CASCATA = False
 
-# O resto da suíte roda sem OpenCV — só os dois testes da cascata real dependem
-# dele. Um `importorskip` no topo pularia o arquivo inteiro e esconderia isso.
 precisa_cascata = pytest.mark.skipif(
     not TEM_CASCATA,
     reason="requer opencv-python-headless<5 (o OpenCV 5 removeu o Haar)")
 
 
 def foto(largura=200, altura=200, formato="PNG") -> bytes:
-    """Imagem com textura (ruído determinístico), não cor chapada.
-
-    Cor chapada borra para ela mesma: o teste passaria mesmo se o borrão não
-    tivesse acontecido.
-    """
+    """Imagem com textura (ruído determinístico), não cor chapada."""
     img = Image.new("RGB", (largura, altura))
     img.putdata([((x * 37) % 256, (y * 53) % 256, ((x + y) * 29) % 256)
                  for y in range(altura) for x in range(largura)])
@@ -56,13 +35,7 @@ def pixels(dados: bytes) -> Image.Image:
 
 
 def rosto_sintetico() -> Image.Image:
-    """Rosto desenhado que a cascata frontal do OpenCV reconhece.
-
-    Não é foto de pessoa nenhuma — a suíte não pode depender de imagem de
-    rosto real, que seria o dado que este módulo existe para proteger. O
-    desfoque final tira a borda dura do desenho, que é o que faz o Haar
-    enxergar aqui.
-    """
+    """Rosto desenhado que a cascata frontal do OpenCV reconhece."""
     imagem = Image.new("RGB", (400, 400), (120, 120, 120))
     pincel = ImageDraw.Draw(imagem)
     pincel.ellipse([120, 90, 280, 300], fill=(215, 195, 180))
@@ -75,9 +48,7 @@ def rosto_sintetico() -> Image.Image:
     return imagem.filter(ImageFilter.GaussianBlur(1.5))
 
 
-# ---------------------------------------------------------------------------
 # 1. Achou rosto: a foto é alterada ANTES de ir para o disco
-# ---------------------------------------------------------------------------
 
 def test_borra_a_regiao_detectada(monkeypatch):
     caixa = (50, 50, 130, 130)
@@ -94,8 +65,6 @@ def test_borra_a_regiao_detectada(monkeypatch):
 
 
 def test_nao_mexe_no_resto_da_foto(monkeypatch):
-    # O laudo mede o que está fora do rosto — piso tátil, rampa, contraste.
-    # Anonimizar não pode degradar a evidência técnica.
     caixa = (50, 50, 130, 130)
     monkeypatch.setattr(anonimizar, "detectar_regioes", lambda img: [caixa])
 
@@ -121,16 +90,11 @@ def test_borra_todas_as_regioes(monkeypatch):
 
 
 def test_o_borrao_nao_tem_volta(monkeypatch):
-    # Duas fotos diferentes na região borrada precisam colapsar para algo
-    # parecido. Se o conteúdo original ainda distinguisse as duas, o "borrão"
-    # não teria jogado informação fora.
     caixa = (0, 0, 100, 100)
     monkeypatch.setattr(anonimizar, "detectar_regioes", lambda img: [caixa])
 
     borrada, _ = anonimizar.anonimizar(foto(), "a.png")
     variacao = pixels(borrada).crop(caixa).getextrema()
-    # Poucos blocos e desfoque por cima: a região perde a amplitude de cor
-    # que a textura original tinha (0–255 em cada canal).
     assert all(maximo - minimo < 200 for minimo, maximo in variacao)
 
 
@@ -142,9 +106,7 @@ def test_preserva_o_formato_do_arquivo(monkeypatch):
     assert Image.open(io.BytesIO(saida)).format == "JPEG"
 
 
-# ---------------------------------------------------------------------------
 # 2. Não achou nada, ou quebrou: a foto passa mesmo assim
-# ---------------------------------------------------------------------------
 
 def test_foto_passa_intacta_quando_nao_ha_deteccao(monkeypatch, capsys):
     monkeypatch.setattr(anonimizar, "detectar_regioes", lambda img: [])
@@ -154,8 +116,6 @@ def test_foto_passa_intacta_quando_nao_ha_deteccao(monkeypatch, capsys):
 
     assert saida == original
     assert relatorio == {"regioes": 0, "aplicada": False, "erro": None}
-    # Sem aviso: fachada sem ninguém é o caso comum, não um problema. Um aviso
-    # por foto afogaria os avisos que importam.
     assert capsys.readouterr().err == ""
 
 
@@ -175,9 +135,6 @@ def test_detector_quebrado_nao_derruba_o_fluxo(monkeypatch, capsys):
 
 
 def test_sem_opencv_avisa_alto_e_deixa_a_foto_passar(monkeypatch, capsys):
-    # Simula o deploy que subiu sem o OpenCV. `None` em sys.modules faz o
-    # `import cv2` levantar ImportError, que é o caminho real de produção —
-    # trocar `_classificadores` por um duplo pularia justamente o aviso.
     monkeypatch.setattr(anonimizar, "_classificadores_cache", None)
     monkeypatch.setitem(sys.modules, "cv2", None)
 
@@ -186,8 +143,6 @@ def test_sem_opencv_avisa_alto_e_deixa_a_foto_passar(monkeypatch, capsys):
 
     assert saida == original
     assert relatorio["aplicada"] is False
-    # Este aviso não pode calar: sem ele, "nenhuma foto borrada" é
-    # indistinguível de "nenhuma foto tinha rosto".
     assert "OpenCV não instalado" in capsys.readouterr().err
 
 
@@ -218,9 +173,7 @@ def test_falha_ao_gravar_nao_derruba_o_fluxo(monkeypatch, capsys):
     assert "AVISO" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------------------
 # 3. Caixas degeneradas — não podem estourar
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("caixa", [(50, 50, 50, 50), (90, 90, 10, 10)])
 def test_caixa_vazia_ou_invertida_e_ignorada(caixa):
@@ -235,24 +188,16 @@ def test_caixa_de_um_pixel_nao_estoura():
     assert anonimizar.borrar_regioes(imagem, [(0, 0, 1, 1)]).size == imagem.size
 
 
-# ---------------------------------------------------------------------------
 # 4. A cascata de verdade — só confirma que carrega e roda
-# ---------------------------------------------------------------------------
 
 @precisa_cascata
 def test_as_tres_cascatas_carregam():
-    # Se este teste cair, a anonimização virou silêncio: `anonimizar` continua
-    # devolvendo a foto, só que sem borrão nenhum.
     assert len(anonimizar._classificadores()) == len(anonimizar.CASCATAS)
 
 
 @precisa_cascata
 def test_cascata_real_acha_e_borra_o_rosto():
-    """O caminho inteiro sem duplo nenhum: detecta, borra, devolve bytes.
-
-    Se cair depois de uma atualização do OpenCV, foi a cascata que mudou —
-    confira antes de mexer no módulo.
-    """
+    """O caminho inteiro sem duplo nenhum"""
     buffer = io.BytesIO()
     rosto_sintetico().save(buffer, format="PNG")
     original = buffer.getvalue()
@@ -277,16 +222,10 @@ def test_detector_real_roda_sem_quebrar():
         assert 0 <= topo < base <= altura
 
 
-# ---------------------------------------------------------------------------
 # 5. No endpoint: o que chega ao disco já está anonimizado
-# ---------------------------------------------------------------------------
 
 def test_o_disco_recebe_a_foto_anonimizada(tmp_path, monkeypatch):
-    """A prova de que o borrão acontece ANTES do `write_bytes`.
-
-    Também cobre o Gemini sem precisar de rede: `app/vision.py` lê do caminho
-    salvo, então a foto que sobe é necessariamente a que está em disco.
-    """
+    """A prova de que o borrão acontece ANTES do `write_bytes`."""
     import asyncio
 
     from fastapi import UploadFile
@@ -296,7 +235,7 @@ def test_o_disco_recebe_a_foto_anonimizada(tmp_path, monkeypatch):
     class BancoFalso:
         motor = "sqlite"
 
-        def salvar(self, *args):
+        def salvar(self, *args, **kwargs):
             pass
 
     monkeypatch.setattr(main, "UPLOADS", tmp_path)
@@ -307,8 +246,6 @@ def test_o_disco_recebe_a_foto_anonimizada(tmp_path, monkeypatch):
     monkeypatch.setattr(anonimizar, "detectar_regioes",
                         lambda img: [(20, 20, 120, 120)])
 
-    # Chamada direta em vez de TestClient: o cliente do Starlette exige httpx,
-    # que não está no requirements — e o alvo do teste é o endpoint, não o HTTP.
     original = foto()
     enviada = UploadFile(file=io.BytesIO(original), filename="fachada.png")
     resultado = asyncio.run(
@@ -321,17 +258,10 @@ def test_o_disco_recebe_a_foto_anonimizada(tmp_path, monkeypatch):
     assert pixels(salvas[0].read_bytes()).size == (200, 200)
 
 
-# ---------------------------------------------------------------------------
 # 6. Foto de celular em retrato — o caso mais comum de campo
-# ---------------------------------------------------------------------------
 
 def foto_de_celular(imagem: Image.Image) -> bytes:
-    """Grava como um celular grava: pixels deitados + EXIF mandando girar.
-
-    Câmera de telefone salva sempre no sentido do sensor e descreve a rotação
-    numa tag, em vez de girar os pixels. Quem lê a imagem sem olhar a tag vê
-    a cena de lado.
-    """
+    """Grava como um celular grava"""
     deitada = imagem.rotate(90, expand=True)
     exif = Image.Exif()
     exif[274] = 6  # Orientation: girar 90° no sentido horário para exibir
@@ -342,11 +272,7 @@ def foto_de_celular(imagem: Image.Image) -> bytes:
 
 @precisa_cascata
 def test_acha_rosto_em_foto_de_celular_em_retrato():
-    """Sem endireitar pela EXIF antes, o Haar não vê rosto nenhum aqui.
-
-    É o caso mais comum de campo — auditor de pé, telefone em retrato — então
-    falhar nele seria a anonimização não existir na prática.
-    """
+    """Sem endireitar pela EXIF antes, o Haar não vê rosto nenhum aqui."""
     saida, relatorio = anonimizar.anonimizar(
         foto_de_celular(rosto_sintetico()), "retrato.jpg")
 
@@ -355,8 +281,6 @@ def test_acha_rosto_em_foto_de_celular_em_retrato():
 
 
 def test_a_copia_salva_nao_fica_de_lado(monkeypatch):
-    # Endireitar os pixels e não gravar a tag EXIF é o par certo: gravar só
-    # uma das duas coisas gira a foto duas vezes ou nenhuma.
     monkeypatch.setattr(anonimizar, "detectar_regioes",
                         lambda img: [(10, 10, 90, 90)])
 

@@ -1,13 +1,4 @@
-"""
-Gerador de laudo (RF04).
-
-Estratégia: monta HTML e converte para PDF. Escrever HTML é muito mais rápido
-que manipular bibliotecas de PDF, e o mesmo HTML serve para exibir na tela.
-
-O formato segue a diretriz que o Núcleo de Acessibilidade do IFC definiu como
-laudo ideal: diagnóstico claro, plano de ação hierarquizado, linguagem
-inteligível — não só métricas de geometria.
-"""
+"""Gerador de laudo (RF04)."""
 
 import base64
 import io
@@ -17,8 +8,6 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 
-# Identidade visual (opção 6a) — ver "Identidade visual" no CLAUDE.md. Os hexes
-# foram amostrados do arquivo de referência validado, não escolhidos de novo.
 GRAFITE = "#101214"      # superfície técnica escura
 CIANO = "#22d3ee"        # acento de precisão — só sobre escuro, ver abaixo
 AMBAR = "#fbbf24"        # status "parcialmente conforme"
@@ -26,12 +15,6 @@ TINTA = "#0f172a"        # texto corrido
 CINZA = "#64748b"        # texto de apoio
 CINZA_CLARO = "#94a3b8"  # legenda, referência normativa
 
-# POR QUE O CIANO QUASE NÃO APARECE NO LAUDO
-# O ciano #22d3ee tem razão de contraste ~1,9:1 sobre branco — ilegível como
-# texto, e este é um produto de acessibilidade. Na referência validada ele só
-# aparece sobre grafite (~10:1). Aqui ele é usado sobre o fundo escuro e como
-# filete decorativo; o papel de "isto é dado medido" no fundo branco fica com
-# a IBM Plex Mono, como o brief de identidade já previa.
 
 SANS = '"IBM Plex Sans", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'
 MONO = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace'
@@ -41,14 +24,10 @@ CORES = {
     "nao_conforme": "#b91c1c",
     "nao_avaliado": "#94a3b8",
 }
-# Os mesmos status sobre o grafite: verde e vermelho escuros somem no fundo
-# escuro, então o cartão de índice usa as versões claras.
 CORES_NO_ESCURO = {
     "conforme": "#4ade80",
     "parcial": AMBAR,
     "nao_conforme": "#f87171",
-    # Cinza para "não deu para medir". Não é bom nem ruim — é ausência de
-    # informação, e pintar ausência com cor de status é mentir de leve.
     "sem_dados": "#94a3b8",
 }
 ROTULOS = {
@@ -63,43 +42,19 @@ SEVERIDADE_COR = {
     "critico": "#b91c1c", "alto": "#c2410c", "medio": "#a16207", "baixo": "#475569",
 }
 
-# Símbolo A+X em preto sobre transparente. 96px de altura para exibir a 24px:
-# 4x de folga, o suficiente para o símbolo não serrilhar impresso em 300dpi.
 SIMBOLO = BASE / "static" / "icons" / "axis-symbol-black.png"
 ALTURA_SIMBOLO = 96
 _simbolo_cache = None
 
 
 def esc(valor) -> str:
-    """Texto do usuário pronto para entrar no HTML do laudo.
-
-    POR QUE ISTO EXISTE: o laudo é montado por interpolação de string, e tudo
-    que o auditor digita — nome do local, nome do responsável, número da ART —
-    ia direto para dentro do HTML. Um local chamado
-    `<script>alert(1)</script>` virava script executável num documento que
-    circula por e-mail e WhatsApp, e um `<b>CAU 12345</b>` virava um registro
-    profissional em negrito que ninguém validou.
-
-    Não é paranoia de segurança apenas: é integridade do documento. Laudo em
-    que o conteúdo digitado pode alterar a forma não é laudo.
-
-    `None` vira string vazia, nunca a palavra "None".
-    """
+    """Texto do usuário pronto para entrar no HTML do laudo."""
     from html import escape
     return escape("" if valor is None else str(valor), quote=True)
 
 
 def simbolo_embutido() -> str:
-    """O símbolo AXIS como `data:` URI, pronto para o `src` de um `<img>`.
-
-    Embutido, e não referenciado por caminho, porque o HTML do laudo volta na
-    resposta da API e precisa abrir no celular do auditor sem servidor e sem
-    rede — um `<img src="/static/...">` viraria ícone quebrado justamente no
-    documento que ele mostra ao cliente.
-
-    Devolve string vazia se o arquivo não estiver lá: laudo sem logo ainda é
-    laudo, e nada aqui pode impedir a emissão.
-    """
+    """O símbolo AXIS como `data:` URI, pronto para o `src` de um `<img>`."""
     global _simbolo_cache
     if _simbolo_cache is not None:
         return _simbolo_cache
@@ -119,28 +74,13 @@ def simbolo_embutido() -> str:
 
 
 def ref_norma(item: str) -> str:
-    """Formata a referência normativa.
-
-    Itens da NBR 9050 vêm como "6.6.2"; itens de outras normas já vêm com o
-    nome ("NBR 16537, 5.2"). Evita imprimir "NBR NBR 16537".
-    """
+    """Formata a referência normativa."""
     item = (item or "").strip()
     return item if item.upper().startswith("NBR") else f"NBR 9050 · {item}"
 
 
 def cor_indice(indice: float | None, cobertura: float | None = None) -> str:
-    """Cor do índice no cartão de conformidade.
-
-    A ORDEM DAS REGRAS AQUI JÁ ESTEVE ERRADA — não inverter de novo. A trava
-    de cobertura vinha ANTES das faixas e devolvia âmbar para qualquer
-    cobertura baixa, inclusive para um índice 0. O efeito era o oposto do
-    pretendido: em vez de impedir verde indevido, ela PROMOVIA vermelho a
-    âmbar e suavizava um resultado ruim.
-
-    A regra correta tem um sentido só: cobertura baixa pode REBAIXAR verde
-    para âmbar, nunca melhorar nada. Quem olha o laudo de longe lê a cor antes
-    do número, e um resultado ruim não pode parecer morno.
-    """
+    """Cor do índice no cartão de conformidade."""
     if indice is None:
         return CORES_NO_ESCURO["sem_dados"]
 
@@ -158,24 +98,12 @@ def cor_indice(indice: float | None, cobertura: float | None = None) -> str:
     return cor
 
 
-# Abaixo de quantos critérios avaliados o laudo para de mostrar porcentagem.
-#
-# POR QUE: com um critério avaliado o índice só pode dar 0% ou 100%. Número
-# desses no topo aparenta uma precisão que a amostra não tem, e soa como nota
-# do prédio. Mas trocar por uma fração ("0 de 1") só troca um enigma por
-# outro — quem lê laudo não quer aritmética, quer saber em que pé está o
-# lugar. Com amostra pequena, o destaque passa a ser o VEREDITO em palavras,
-# e a explicação vem em frase inteira embaixo.
 MINIMO_DE_CRITERIOS_PARA_PERCENTUAL = 3
 
 
 def _frase_de_cobertura(avaliados: int, conformes: int, nao_avaliados: int,
                         total: int) -> str:
-    """Explica em português o que foi e o que não foi olhado.
-
-    Frase inteira, não sigla nem fração: este texto é a diferença entre o
-    leitor entender o laudo e achar que o prédio tirou nota zero.
-    """
+    """Explica em português o que foi e o que não foi olhado."""
     reprovados = avaliados - conformes
 
     if avaliados == 1:
@@ -200,16 +128,7 @@ def _frase_de_cobertura(avaliados: int, conformes: int, nao_avaliados: int,
 
 
 def destaque_do_indice(auditoria: dict) -> dict:
-    """Como preencher o cartão de conformidade, em três casos.
-
-    Devolve `texto` (o destaque), `classe` (tamanho do destaque), `repetir`
-    (se a classificação deve aparecer de novo embaixo) e `legenda`.
-
-    A regra é uma só: **o destaque tem que ser a coisa mais verdadeira que dá
-    para dizer com o que foi medido.** Com amostra grande, isso é a
-    porcentagem. Com amostra pequena, é o veredito. Sem amostra, é dizer que
-    não há veredito.
-    """
+    """Como preencher o cartão de conformidade, em três casos."""
     indice = auditoria.get("indice_conformidade")
     avaliados = auditoria.get("criterios_avaliados", 0)
     conformes = auditoria.get("criterios_conformes", 0)
@@ -230,8 +149,6 @@ def destaque_do_indice(auditoria: dict) -> dict:
     legenda = _frase_de_cobertura(avaliados, conformes, nao_avaliados, total)
 
     if avaliados < MINIMO_DE_CRITERIOS_PARA_PERCENTUAL:
-        # Veredito em palavras: é o que a amostra sustenta. A classificação
-        # não se repete embaixo porque ela JÁ É o destaque.
         return {
             "texto": auditoria.get("classificacao", ""),
             "classe": "n-frase",
@@ -286,13 +203,7 @@ QUALIDADE_ROTULO = {
 
 
 def bloco_visao(deteccao: dict | None) -> str:
-    """Bloco "Análise de imagem" do laudo. Vazio quando não houve detecção.
-
-    Existe porque estes sinais eram calculados, gravados no JSON e nunca
-    mostrados a ninguém. Aparecem separados do detalhamento por critério, e
-    com o texto dizendo que não valem como medição, para que ninguém leia
-    "corrimão: sim" como "corrimão conforme".
-    """
+    """Bloco "Análise de imagem" do laudo."""
     if not deteccao:
         return ""
 
@@ -346,13 +257,7 @@ def bloco_visao(deteccao: dict | None) -> str:
 
 
 def bloco_medidas_da_imagem(medidas: list | None) -> str:
-    """Medidas calculadas a partir dos pixels, com origem, incerteza e destino.
-
-    A "Doutrina da imagem" do CLAUDE.md é explícita: medida derivada de foto
-    sem declarar origem e incerteza no laudo é proibida. Este bloco cumpre
-    isso — e mostra também a medida REPROVADA, porque um critério que voltou
-    "não avaliado" sem explicação faz o auditor achar que esqueceu de medir.
-    """
+    """Medidas calculadas a partir dos pixels, com origem, incerteza e destino."""
     if not medidas:
         return ""
 
@@ -375,8 +280,6 @@ def bloco_medidas_da_imagem(medidas: list | None) -> str:
 
         alertas = "".join(
             f'<div class="mi-alerta">{a}</div>' for a in (m.get("alertas") or []))
-        # Ressalva não anula a medida — acompanha ela. É dúvida que só quem
-        # esteve no local resolve, e some do laudo se não for impressa aqui.
         alertas += "".join(
             f'<div class="mi-alerta">{r}</div>' for r in (m.get("ressalvas") or []))
 
@@ -420,12 +323,7 @@ def bloco_medidas_da_imagem(medidas: list | None) -> str:
 
 
 def bloco_fotos(fotos: list | None) -> str:
-    """Registro fotográfico do laudo, com as fotos já anonimizadas.
-
-    A legenda declara que rosto e placa foram borrados. Não é firula: quem
-    recebe o laudo precisa saber que a imagem foi tratada, e o tratamento é
-    parte do que o documento afirma ter feito.
-    """
+    """Registro fotográfico do laudo, com as fotos já anonimizadas."""
     if not fotos:
         return ""
 
@@ -494,9 +392,6 @@ def gerar_html(auditoria: dict) -> str:
       não substitui laudo técnico emitido por profissional habilitado com ART ou
       RRT registrada no CREA ou no CAU.</div>"""
 
-    # Responsabilidade técnica. Regra de tudo-ou-nada: só existe bloco de
-    # assinatura quando nome, conselho+registro e ART/RRT estão todos
-    # presentes. Preenchimento parcial vira aviso, nunca meia-declaração.
     rt = a.get("responsavel_tecnico") or {}
     if rt.get("completo"):
         bloco_rt = f"""
@@ -522,9 +417,6 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
     medimg = bloco_medidas_da_imagem(a.get("medidas_da_imagem"))
     registro = bloco_fotos(a.get("fotos"))
 
-    # Cobertura ao lado do índice. Sem isto, "100%" é lido como "o prédio
-    # está 100% acessível", quando significa "dos critérios que consegui
-    # avaliar, todos passaram" — que pode ser um de dezessete.
     cartao = destaque_do_indice(a)
     classificacao_html = (f'<div class="c">{a["classificacao"]}</div>'
                           if cartao["repetir"] else "")
@@ -764,11 +656,7 @@ def salvar_html(auditoria: dict, caminho: str | Path) -> Path:
 
 
 def salvar_pdf(auditoria: dict, caminho: str | Path) -> Path:
-    """Converte para PDF com WeasyPrint.
-
-    Se o WeasyPrint não estiver instalado, o sistema continua funcionando e
-    entrega o HTML — o laudo nunca deve falhar por causa da camada de PDF.
-    """
+    """Converte para PDF com WeasyPrint."""
     caminho = Path(caminho)
     try:
         from weasyprint import HTML

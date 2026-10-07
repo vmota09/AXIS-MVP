@@ -1,16 +1,6 @@
-"""
-Motor de regras do AXIS.
+"""Motor de regras. Determinístico: sem rede, sem modelo, sem aleatoriedade.
 
-Recebe um dicionário de medições (vindas do celular, do usuário ou da camada
-de visão) e devolve uma lista de resultados de conformidade + índice geral.
-
-PRINCÍPIO DE PROJETO
---------------------
-Este módulo é 100% determinístico. Nenhuma chamada de rede, nenhum modelo,
-nenhuma aleatoriedade. A mesma entrada sempre produz a mesma saída — o que
-torna o laudo auditável e defensável tecnicamente.
-
-Toda incerteza vive na camada de visão (app/vision.py). Aqui só há aritmética.
+Campo ausente vira "nao_avaliado", nunca valor inventado (regra nº3).
 """
 
 from dataclasses import dataclass, asdict
@@ -20,9 +10,7 @@ from . import nbr9050 as N
 from . import responsavel
 
 
-# ---------------------------------------------------------------------------
 # Estruturas de saída
-# ---------------------------------------------------------------------------
 
 STATUS_CONFORME = "conforme"
 STATUS_NAO_CONFORME = "nao_conforme"
@@ -46,9 +34,7 @@ class Resultado:
         return asdict(self)
 
 
-# ---------------------------------------------------------------------------
 # Verificadores primitivos
-# ---------------------------------------------------------------------------
 
 def _limite_texto(p: N.Parametro) -> str:
     if p.valores_aceitos:
@@ -76,12 +62,7 @@ def _nao_avaliado(p: N.Parametro) -> Resultado:
 
 def verificar_numerico(p: N.Parametro, valor: float | None,
                        tolerancia: float = 0.0) -> Resultado:
-    """Compara um valor numérico com os limites do parâmetro.
-
-    `tolerancia` permite absorver a incerteza do instrumento de medida.
-    Use com muito critério: tolerância generosa gera falso "conforme", que é
-    o erro mais grave possível num laudo de acessibilidade.
-    """
+    """Compara um valor numérico com os limites do parâmetro."""
     if valor is None:
         return _nao_avaliado(p)
 
@@ -136,15 +117,11 @@ def verificar_categoria(p: N.Parametro, valor: Any) -> Resultado:
     )
 
 
-# ---------------------------------------------------------------------------
 # Regras compostas (as que não são "valor contra limite")
-# ---------------------------------------------------------------------------
 
 def verificar_rampa(inclinacao_pct: float | None,
                     desnivel_m: float | None = None) -> list[Resultado]:
-    """Verifica a rampa em duas frentes: inclinação absoluta e a relação
-    entre inclinação e desnível vencido por segmento (tabela do item 6.6.2).
-    """
+    """Verifica a inclinação e o desnível máximo por segmento que ela permite."""
     resultados = [verificar_numerico(N.RAMPA_INCLINACAO_MAX, inclinacao_pct)]
 
     if inclinacao_pct is None or desnivel_m is None:
@@ -217,9 +194,7 @@ def verificar_desnivel_entrada(desnivel_mm: float | None) -> Resultado:
     )
 
 
-# ---------------------------------------------------------------------------
 # Orquestrador
-# ---------------------------------------------------------------------------
 
 # Mapeia chave de entrada -> (parâmetro, tipo de verificação)
 MAPA_SIMPLES = {
@@ -242,14 +217,7 @@ MAPA_SIMPLES = {
 
 
 def auditar(medicoes: dict) -> dict:
-    """Executa a auditoria completa.
-
-    Entrada: dicionário de medições. Chaves ausentes viram 'não avaliado' —
-    o sistema nunca inventa um valor.
-
-    Saída: dicionário serializável, pronto para virar JSON (RF04) ou alimentar
-    o template do laudo.
-    """
+    """Executa a auditoria completa."""
     resultados: list[Resultado] = []
 
     # Regras compostas
@@ -270,22 +238,7 @@ def auditar(medicoes: dict) -> dict:
     return _consolidar(resultados, medicoes)
 
 
-# Cobertura mínima para o laudo se atrever a dizer "CONFORME".
-#
-# POR QUE ISTO EXISTE: sem esta trava, uma auditoria que avaliou UM critério de
-# dezessete e o encontrou conforme sai com "100% — CONFORME". Aconteceu de
-# verdade na rodada 01 com fotos reais (set/2026): um laudo de piso tátil
-# declarou 100% conforme com 1 de 17 critérios avaliados. O número não estava
-# errado — o índice sempre foi "dos critérios avaliados" — mas a palavra
-# CONFORME ao lado dele é lida como "este local está acessível", e isso é o
-# falso "conforme" da regra nº5, produzido por omissão em vez de por erro.
-#
-# O peso, e não a contagem: avaliar cinco critérios de severidade baixa não
-# cobre uma edificação; um crítico e dois altos cobrem mais. A fração é do
-# peso avaliado sobre o peso de tudo que o motor sabe verificar.
-#
-# 40% é um piso deliberadamente baixo. Não é "auditoria completa" — é o mínimo
-# para a palavra não mentir. Subir isto é decisão de produto; descer, não.
+# Abaixo disso, "nada reprovou" não vira "CONFORME": olhar 1 de 17 itens não atesta o prédio.
 COBERTURA_MINIMA_PARA_CONFORME = 0.40
 
 
@@ -297,13 +250,7 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
     # Índice ponderado por severidade: um item crítico pesa mais que um leve.
     peso_total = sum(N.PESO_SEVERIDADE[r.severidade] for r in avaliados)
     peso_conforme = sum(N.PESO_SEVERIDADE[r.severidade] for r in conformes)
-    # `None`, e não 0.0, quando nada foi avaliado.
-    #
-    # POR QUE ISTO IMPORTA: 0,0 é um número, e número grande no topo do laudo é
-    # lido como nota. Uma foto que não permitiu avaliar critério nenhum saía
-    # com "0%" ao lado de "SEM DADOS" — e "0%" se lê como "este lugar é
-    # totalmente inacessível", quando significa "não consegui medir nada".
-    # Inventar zero é inventar medição (regra nº3).
+    # None, não 0: sem nada avaliado, zero seria uma nota inventada.
     indice = round(100 * peso_conforme / peso_total, 1) if peso_total else None
 
     # Cobertura: quanto do que o motor sabe verificar foi de fato verificado.
@@ -315,16 +262,10 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
     elif any(r.severidade == "critico" for r in nao_conformes):
         classificacao = "NÃO CONFORME"
     elif nao_conformes and not conformes:
-        # TUDO que deu para avaliar reprovou. Chamar isso de "parcialmente
-        # conforme" é generoso a ponto de enganar: não há parte conforme
-        # nenhuma. Era o que acontecia num laudo com 0% e a palavra
-        # "PARCIALMENTE CONFORME" ao lado — combinação que não se sustenta.
         classificacao = "NÃO CONFORME"
     elif nao_conformes:
         classificacao = "PARCIALMENTE CONFORME"
     elif cobertura < COBERTURA_MINIMA_PARA_CONFORME:
-        # Nada reprovou, mas viu-se pouco demais para absolver o local. Dizer
-        # "CONFORME" aqui seria atestar o que não foi olhado.
         classificacao = "CONFORME NO QUE FOI AVALIADO"
     else:
         classificacao = "CONFORME"
@@ -340,8 +281,6 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
         "local": medicoes.get("local", "Local não informado"),
         "data": medicoes.get("data"),
         "auditor": medicoes.get("auditor"),
-        # Quem coletou (`auditor`) e quem responde tecnicamente pelo laudo são
-        # papéis distintos — ver `app/responsavel.py`.
         "responsavel_tecnico": responsavel.normalizar(medicoes),
         "norma": N.VERSAO_NORMA,
         "norma_verificada_oficialmente": N.VERIFICADO_CONTRA_NORMA_OFICIAL,
@@ -351,8 +290,6 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
         "criterios_conformes": len(conformes),
         "criterios_nao_conformes": len(nao_conformes),
         "criterios_nao_avaliados": len(resultados) - len(avaliados),
-        # Cobertura vai junto do índice para o laudo poder dizer as duas coisas
-        # na mesma frase: quanto passou, e de quanto.
         "cobertura": cobertura,
         "cobertura_minima_para_conforme": COBERTURA_MINIMA_PARA_CONFORME,
         "resultados": [r.to_dict() for r in resultados],

@@ -1,22 +1,16 @@
-# Fotos de auditoria contêm rostos e placas (LGPD). Nunca vão para a imagem —
-# que no Spaces público é baixável por qualquer pessoa.
+# Fotos de auditoria (LGPD) nunca entram na imagem.
 dados/
 *.db
+fotos-teste/
+tests/
 
-# Ambientes virtuais: pesam centenas de MB e trazem binários do host, que nem
-# rodam no Linux da imagem.
 .venv/
 venv/
-venv_py/
-
 __pycache__/
 *.pyc
 .pytest_cache/
-
-# O commit entra pelo build-arg AXIS_COMMIT; copiar o histórico só engorda.
 .git/
 .gitignore
-
 .env
 .DS_Store
 .idea/

@@ -1,11 +1,4 @@
-"""
-Fluxo de duas etapas: analisar as fotos antes de perguntar qualquer coisa.
-
-A regra nº7 diz que cada campo manual a menos é ganho comercial direto. O
-formulário fazia o oposto: pedia tipo de maçaneta e SIA, que são exatamente os
-dois campos que a foto responde — e, por `setdefault`, o digitado ainda vencia
-a imagem. Estes testes travam a inversão.
-"""
+"""Fluxo de duas etapas"""
 
 import io
 import json
@@ -36,7 +29,7 @@ def app_isolado(tmp_path, monkeypatch):
 
     class BancoFalso:
         motor = "sqlite"
-        def salvar(self, *a): pass
+        def salvar(self, *a, **k): pass
 
     monkeypatch.setattr(main, "UPLOADS", tmp_path)
     monkeypatch.setattr(main, "LAUDOS", tmp_path)
@@ -63,9 +56,7 @@ def upload(dados, nome="f.png"):
 AMOSTRAS = json.dumps({"foto": 1, "tatil": [0.5, 0.25], "adjacente": [0.5, 0.75]})
 
 
-# ---------------------------------------------------------------------------
 # 1. A análise responde antes de perguntar
-# ---------------------------------------------------------------------------
 
 def test_a_foto_responde_macaneta_e_sia(app_isolado):
     main, _ = app_isolado
@@ -80,17 +71,11 @@ def test_a_foto_responde_o_contraste(app_isolado):
     r = envia(main, "analisar",
               fotos=[upload(foto()), upload(piso(), "solo.png")],
               lrv_amostras=AMOSTRAS)
-    # Valor determinístico das duas cores do fixture — não é chute:
-    # amarelo tátil encardido contra concreto dá 27,6 pontos.
     assert r["preenchido_pela_foto"]["contraste_lrv_pontos"] == 27.6
 
 
 def test_amostra_ruim_nao_e_dada_como_respondida(app_isolado):
-    """Regra nº5 na etapa de análise: amostra reprovada não vira resposta.
-
-    E o auditor precisa saber disso agora, com o piso na frente dele — não ao
-    abrir o laudo em casa.
-    """
+    """Regra nº5 na etapa de análise"""
     main, _ = app_isolado
     estourado = Image.new("RGB", (400, 200), (255, 255, 255))
     estourado.paste(Image.new("RGB", (400, 100), (156, 154, 148)), (0, 100))
@@ -118,9 +103,7 @@ def test_analisar_nao_cria_auditoria(app_isolado):
     assert (pasta / f"{r['rascunho']}_rascunho.json").exists()
 
 
-# ---------------------------------------------------------------------------
 # 2. O laudo reaproveita o rascunho
-# ---------------------------------------------------------------------------
 
 def test_o_laudo_usa_o_que_a_foto_respondeu(app_isolado):
     main, _ = app_isolado
@@ -132,8 +115,6 @@ def test_o_laudo_usa_o_que_a_foto_respondeu(app_isolado):
 
 
 def test_o_laudo_com_rascunho_nao_chama_a_visao_de_novo(app_isolado, monkeypatch):
-    # A segunda chamada ao Gemini custaria quota e o 4G do auditor pelo mesmo
-    # resultado. É o que torna o fluxo de duas etapas barato.
     main, _ = app_isolado
     a = envia(main, "analisar", fotos=[upload(foto())], lrv_amostras="")
 
@@ -173,9 +154,7 @@ def test_sem_rascunho_o_caminho_antigo_continua(app_isolado):
     assert por03["valor_medido"] == "alavanca"
 
 
-# ---------------------------------------------------------------------------
 # 3. O id do rascunho vem da rede
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("id_", ["../../etc/passwd", "a/b", "", None, 123, "x" * 200])
 def test_id_torto_nao_vira_caminho_de_arquivo(id_, tmp_path):
@@ -183,8 +162,6 @@ def test_id_torto_nao_vira_caminho_de_arquivo(id_, tmp_path):
 
 
 def test_rascunho_inexistente_nao_derruba_o_laudo(app_isolado):
-    # Disco efêmero reiniciou entre as duas chamadas: o laudo ainda sai, com o
-    # que o auditor digitou.
     main, _ = app_isolado
     b = envia(main, "auditar", payload=json.dumps({"local": "X"}),
               fotos=[], rascunho_id="naoexiste123")

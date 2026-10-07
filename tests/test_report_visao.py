@@ -1,11 +1,4 @@
-"""
-Bloco "Análise de imagem" do laudo.
-
-O risco que estes testes protegem não é de layout: é de alguém ler o bloco
-como veredito. A leitura de imagem diz se o elemento aparece na foto, não se
-ele atende à norma — confundir as duas coisas é exatamente o falso "conforme"
-que a regra nº5 do CLAUDE.md chama de erro mais grave.
-"""
+"""Bloco "Análise de imagem" do laudo."""
 
 from app import report
 
@@ -25,8 +18,6 @@ def laudo(deteccao=None):
 
 
 def test_sem_deteccao_o_bloco_nao_existe():
-    # Sem chave do Gemini o campo nem chega. O laudo não pode mostrar uma
-    # seção vazia sugerindo que a análise rodou e não achou nada.
     assert "<h2>Análise de imagem</h2>" not in laudo()
 
 
@@ -54,8 +45,6 @@ def test_o_bloco_nunca_diz_conforme():
 
 
 def test_declara_que_nao_entra_no_indice():
-    # Se esta frase sumir, o laudo passa a insinuar que a leitura de imagem
-    # pesa no número — e ela não pesa.
     html = laudo({"tem_rampa": False, "tem_degrau_entrada": True,
                   "tem_corrimao": False, "tem_piso_tatil_alerta": False,
                   "obstaculos_na_calcada": True, "confianca": "baixa"})
@@ -69,9 +58,7 @@ def test_campo_desconhecido_nao_quebra():
     assert "não informada" in html
 
 
-# ---------------------------------------------------------------------------
 # Sinais novos: conservação, qualidade da foto e confiança baixa
-# ---------------------------------------------------------------------------
 
 COMPLETO = {
     "tem_rampa": True, "tem_degrau_entrada": False, "tem_corrimao": True,
@@ -83,8 +70,6 @@ COMPLETO = {
 
 
 def test_mostra_corrimao_dos_dois_lados_separado():
-    # A norma exige corrimão dos dois lados; "tem corrimão" sozinho escondia
-    # rampa com corrimão de um lado só.
     html = laudo(COMPLETO)
     assert "Corrimão nos dois lados" in html
 
@@ -116,11 +101,7 @@ def test_foto_boa_nao_gera_aviso():
 
 
 def test_confianca_baixa_declara_que_nao_alimentou_criterio():
-    """Regra nº5 no laudo: palpite não vira conformidade nem não conformidade.
-
-    Sem esta frase, o auditor vê os itens em "não avaliado" e não tem como
-    saber que foi a leitura que se declarou insegura.
-    """
+    """Regra nº5 no laudo"""
     html = laudo({**COMPLETO, "confianca": "baixa", "usada_em_criterio": False})
     assert "Nenhum critério do índice foi preenchido" in html
     assert "baixa" in html
@@ -133,14 +114,10 @@ def test_o_bloco_continua_sem_dizer_conforme():
     assert "conforme" not in html[inicio:fim].lower()
 
 
-# ---------------------------------------------------------------------------
 # Cor e destaque do cartão de conformidade
-# ---------------------------------------------------------------------------
 
 def test_cobertura_baixa_nao_promove_vermelho_a_ambar():
-    """O bug que já existiu: a trava de cobertura vinha antes das faixas e
-    devolvia âmbar para QUALQUER cobertura baixa, suavizando um índice ruim.
-    Ela só pode rebaixar verde, nunca melhorar nada."""
+    """O bug que já existiu"""
     ruim = report.cor_indice(0, cobertura=0.06)
     assert ruim == report.CORES_NO_ESCURO["nao_conforme"]
     assert report.cor_indice(30, cobertura=0.06) == report.CORES_NO_ESCURO["nao_conforme"]
@@ -167,11 +144,7 @@ def test_sem_avaliados_o_destaque_diz_que_nao_avaliou():
 
 
 def test_amostra_pequena_destaca_o_veredito_e_nao_um_numero():
-    """"0 de 1" resolvia a matemática e não comunicava nada.
-
-    Quem lê laudo quer saber em que pé está o lugar, não fazer aritmética.
-    Com amostra pequena o destaque vira o veredito em palavras.
-    """
+    """"0 de 1" resolvia a matemática e não comunicava nada."""
     c = report.destaque_do_indice(
         {"indice_conformidade": 0.0, "criterios_avaliados": 1,
          "criterios_conformes": 0, "criterios_nao_avaliados": 16,

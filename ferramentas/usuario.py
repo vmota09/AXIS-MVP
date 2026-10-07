@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""
-Contas do AXIS — criar, listar e trocar senha.
-
-Não existe cadastro aberto de propósito: enquanto o produto está indo para os
-primeiros usuários, conta se cria aqui, no servidor, por quem tem acesso a
-ele. Ver a doutrina em `app/contas.py`.
-
-    python3 ferramentas/usuario.py criar vitoria
-    python3 ferramentas/usuario.py listar
-    python3 ferramentas/usuario.py senha vitoria      # troca a senha
-
-A senha é pedida sem eco no terminal e nunca vai como argumento — argumento
-fica no histórico do shell e na lista de processos.
-"""
+"""Contas do AXIS — criar, listar e trocar senha."""
 
 import argparse
 import getpass
@@ -61,8 +48,6 @@ def comando_criar(args) -> int:
     senha = _pedir_senha()
     if senha is None:
         return 1
-    # Conta criada no servidor por quem tem acesso a ele já nasce verificada:
-    # não há e-mail a confirmar quando é a própria equipe cadastrando.
     bd.criar_usuario(email, contas.criar_hash(senha), verificado=True)
     print(f"Conta '{email}' pronta (e-mail já verificado).")
     if not os.getenv("AXIS_SEGREDO"):

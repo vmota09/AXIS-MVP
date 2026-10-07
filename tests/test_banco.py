@@ -1,13 +1,4 @@
-"""
-Testes da camada de persistência.
-
-O que estes testes protegem: em disco efêmero (Render free), o banco é a
-primeira coisa que se perde. A escolha entre SQLite e Postgres precisa ser
-previsível, e uma DATABASE_URL quebrada não pode derrubar a auditoria em campo.
-
-O caminho Postgres real só roda se AXIS_TESTE_POSTGRES apontar para um banco
-de verdade — a equipe não precisa de Postgres instalado para rodar `pytest`.
-"""
+"""Testes da camada de persistência."""
 
 import json
 import os
@@ -31,9 +22,7 @@ def auditoria(local="Padaria do Zé", inclinacao=6.0):
     return medicoes, rules.auditar(medicoes)
 
 
-# ---------------------------------------------------------------------------
 # 1. Escolha do motor: DATABASE_URL manda
-# ---------------------------------------------------------------------------
 
 def test_sem_database_url_usa_sqlite(bd):
     assert bd.motor == "sqlite"
@@ -51,8 +40,6 @@ def test_postgres_inacessivel_cai_para_sqlite(monkeypatch, tmp_path, capsys):
     bd = banco.abrir(tmp_path / "axis.db")
     assert bd.motor == "sqlite"
     assert "AVISO" in capsys.readouterr().err
-    # E continua gravando: perder o histórico é ruim, perder a auditoria do
-    # dia é pior.
     medicoes, resultado = auditoria()
     bd.salvar("abc", medicoes, resultado)
     assert bd.contar() == 1
@@ -63,8 +50,6 @@ def test_postgres_inacessivel_cai_para_sqlite(monkeypatch, tmp_path, capsys):
     ("postgres://u:s@h/db", "postgresql://u:s@h/db"),
     ("postgresql://u:s@h/db", "postgresql://u:s@h/db"),
     ("POSTGRES://u:s@h/db", "postgresql://u:s@h/db"),
-    # A string do Neon vem com parâmetros na query. Mexer neles quebraria o
-    # TLS, que o Neon exige — a URL tem que passar intacta do "?" em diante.
     ("postgresql://u:s@ep-x-pooler.sa-east-1.aws.neon.tech/neondb"
      "?sslmode=require&channel_binding=require",
      "postgresql://u:s@ep-x-pooler.sa-east-1.aws.neon.tech/neondb"
@@ -76,9 +61,7 @@ def test_normaliza_esquema_da_url(bruta, esperada):
     assert banco._normalizar_url(bruta) == esperada
 
 
-# ---------------------------------------------------------------------------
 # 2. Ida e volta dos dados
-# ---------------------------------------------------------------------------
 
 def test_banco_novo_esta_vazio(bd):
     assert bd.contar() == 0
@@ -103,8 +86,6 @@ def test_todas_devolve_o_conteudo_completo(bd):
     bd.salvar("id1", medicoes, resultado)
 
     completa = bd.todas()[0]
-    # É daqui que sai o backup: sem os dicionários inteiros não dá para
-    # regenerar o laudo depois de um restart.
     assert completa["medicoes"] == medicoes
     assert completa["resultado"]["resultados"] == resultado["resultados"]
     assert completa["criado_em"]
@@ -155,11 +136,6 @@ def test_json_gravado_e_valido(bd, tmp_path):
     json.dumps(bd.todas())  # tem que continuar serializável ao sair do banco
 
 
-# ---------------------------------------------------------------------------
-# 3. Postgres de verdade (opcional)
-#    AXIS_TESTE_POSTGRES=postgresql://... pytest
-# ---------------------------------------------------------------------------
-
 @pytest.mark.skipif(not os.getenv("AXIS_TESTE_POSTGRES"),
                     reason="defina AXIS_TESTE_POSTGRES para testar o Postgres")
 def test_postgres_ida_e_volta(monkeypatch, tmp_path):
@@ -183,16 +159,10 @@ def test_postgres_ida_e_volta(monkeypatch, tmp_path):
     assert bd.listar()[0]["local"] == "Atualizado"
 
 
-# ---------------------------------------------------------------------------
 # Migração — bancos criados antes da responsabilidade técnica
-# ---------------------------------------------------------------------------
 
 def test_banco_antigo_ganha_a_coluna_de_responsavel(tmp_path):
-    """O banco que já está no celular do auditor é o banco antigo.
-
-    Sem a migração, abrir a versão nova sobre um arquivo existente quebraria
-    no primeiro INSERT — em campo, com a foto já tirada.
-    """
+    """O banco que já está no celular do auditor é o banco antigo."""
     import sqlite3
     arquivo = tmp_path / "antigo.db"
     with sqlite3.connect(arquivo) as con:

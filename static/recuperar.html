@@ -38,6 +38,13 @@ $('form').onsubmit = async e => {
     fd.append('email', $('email').value.trim());
     const r = await fetch('/api/recuperar', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      // 429 (muitas tentativas): dizer "link enviado" aqui seria mentira.
+      $('msg').className = 'msg erro';
+      $('msg').textContent = d.erro || 'Não foi possível enviar o link.';
+      $('msg').classList.remove('oculto');
+      return;
+    }
     $('msg').className = 'msg ok';
     $('msg').textContent = d.mensagem || 'Se houver conta, o link foi enviado.';
     if (d.modo_dev && d.link) {

@@ -11,13 +11,6 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>AXIS — Auditoria de Acessibilidade</title>
 <style>
-  /* =========================================================================
-     AXIS — visual estilo iOS (Apple HIG), claro e agrupado.
-     Só CSS: nenhum id, estrutura ou script mudou. Paleta da marca nos
-     acentos (grafite no topo/ações, ciano/âmbar/verde nos status), tipografia
-     do sistema (San Francisco no iPhone), superfícies claras agrupadas,
-     cantos generosos, alvos de toque de 44px e respeito à safe-area.
-     ========================================================================= */
   :root{
     --grafite:#101214; --azul:#0a84ff; --azul-esc:#0060df; --azul-claro:#eaf4ff;
     --ciano:#0a84ff; --ciano-viv:#22d3ee;
@@ -353,10 +346,6 @@
   </div>
 </header>
 
-<!-- Navegação inferior estilo app (tab bar). Reusa os handlers antigos:
-     abaAuditoria / abaHistorico continuam existindo como abas de baixo, e
-     btnPerfil abre a página de perfil. contaQuem é mantido (oculto) porque o
-     JS de sessão escreve nele. -->
 <nav class="tabbar" id="tabbar">
   <button id="abaAuditoria" class="tab ativa" type="button">
     <span class="bolha-ic"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></span>
@@ -382,8 +371,6 @@
 <main>
 
 <!-- ================= TELA: INÍCIO (landing) ================= -->
-<!-- A auditoria só começa quando o usuário toca em "Começar a auditar".
-     Fora disso, esta tela explica o que o app faz. -->
 <section id="telaInicio">
   <div class="hero">
     <h2>Bata 3 fotos e meça a rampa.<br>O laudo NBR 9050 sai na hora.</h2>
@@ -443,13 +430,6 @@
     <p class="dica">Comece por aqui. O sistema analisa as fotos primeiro e só
       pergunta o que elas não conseguirem responder.</p>
 
-    <!-- Regras que valem para as três. A primeira não é estética: sombra
-         sobre uma superfície e não sobre a outra falseia o contraste de LRV,
-         e foi assim que uma medição de teste passou de 27 para 52 pontos. -->
-    <!-- Compacto de propósito: no celular, um bloco de instruções longo
-         empurra os botões de foto para fora da primeira tela, e o auditor
-         abre o app sem ver o que ele veio fazer. O detalhe fica no
-         "Como tirar cada uma", logo abaixo. -->
     <div class="regras-foto">
       <b>Vale para as três fotos</b>
       <ul>
@@ -470,8 +450,6 @@
         <img id="p2" class="oculto"></label>
     </div>
 
-    <!-- Instruções por foto. Cada bloco diz o que o sistema procura ali —
-         se o elemento não aparecer na foto certa, ele é dado como ausente. -->
     <details class="comofoto">
       <summary>Como tirar cada uma</summary>
       <div class="cf">
@@ -495,11 +473,6 @@
           pequena demais na foto vira "indeterminado".</p>
       </div>
     </details>
-    <!-- Contraste de LRV medido na própria foto (VIS01 / NBR 16537).
-         Só aparece depois que a foto do solo existe: sem imagem não há o que
-         amostrar. Dois toques em vez de um campo numérico — o auditor não tem
-         como calcular LRV de cabeça, então este critério simplesmente nunca
-         era preenchido antes. -->
     <div id="lrvPainel" class="oculto lrv">
       <h3>Contraste do piso tátil</h3>
       <p class="dica" id="lrvDica">Toque no <b>piso tátil</b> da foto acima.</p>
@@ -514,15 +487,8 @@
 
     <button type="button" id="btnAnalisar" disabled>Analisar fotos</button>
 
-    <!-- O que a imagem respondeu. Preenchido por /api/analisar, antes de o
-         auditor digitar qualquer coisa — é a regra nº7 na tela: cada campo que
-         a foto resolve é um campo que deixa de ser perguntado. -->
     <div id="achados" class="achados oculto"></div>
 
-    <!-- Uma pergunta, e só quando a foto não resolve sozinha. Piso escuro e
-         piso claro na sombra são idênticos em pixel; quem esteve no local
-         sabe a diferença, o servidor não. Sem resposta, o contraste fica
-         "não avaliado" — ver `_lrv_vale_como_criterio` em app/main.py. -->
     <div id="perguntaLuz" class="achados oculto" style="margin-top:10px">
       <div class="ach-tit">Uma pergunta antes de fechar</div>
       <div class="ach-aviso" id="perguntaLuzTexto"></div>
@@ -552,9 +518,6 @@
     <label for="auditor">Responsável pela coleta</label>
     <input id="auditor" placeholder="Seu nome">
 
-    <!-- Quem coleta e quem responde tecnicamente são papéis diferentes. Sem
-         os três dados abaixo o laudo sai marcado como sem responsabilidade
-         técnica assumida — ver app/responsavel.py. -->
     <p class="dica" style="margin-top:14px">
       <b>Responsabilidade técnica (opcional).</b> Preencha só se um
       profissional habilitado assume o laudo. Os três campos são necessários:
@@ -681,9 +644,6 @@
 </section>
 
 <!-- ================= TELA: LAUDO PRONTO ================= -->
-<!-- Aparece no lugar do formulário assim que o laudo volta. Os dois downloads
-     usam o conteúdo que já está na memória do navegador: funcionam mesmo que
-     o servidor caia no segundo seguinte. -->
 <section id="telaResultado" class="oculto">
   <div class="card">
     <h2>Laudo gerado</h2>
@@ -823,25 +783,12 @@
 </div>
 
 <script>
-// ===========================================================================
-// INCLINÔMETRO — o coração técnico do MVP.
-// O celular já é um inclinômetro calibrado. Não estimamos inclinação por foto:
-// lemos do acelerômetro, o que elimina o maior risco técnico do projeto.
-// ===========================================================================
 const LIMITE_PCT = 8.33;   // NBR 9050 — inclinação máxima de rampa
 
-// `congelado` é o estado do botão de alternância. Enquanto verdadeiro, o
-// painel para de acompanhar o sensor e mantém o valor medido — sem prazo. A
-// medição em campo leva o tempo que levar: apoiar o celular, conferir se
-// assentou, anotar. Um destravamento automático mediria a mão do auditor
-// tirando o aparelho da rampa.
 let congelado = false, ultimaLeitura = null, amostras = [];
 
 const $ = id => document.getElementById(id);
 
-// --- Conta: usuário logado, sair e edição de perfil ------------------------
-// O login em si é servido por /login; aqui só mostramos quem está logado e
-// damos acesso a perfil e logout. Não toca em nada da auditoria.
 (function conta() {
   fetch('/api/sessao').then(r => r.json()).then(s => {
     if (!s.autenticado) { location.href = '/login'; return; }
@@ -860,25 +807,18 @@ const $ = id => document.getElementById(id);
   if ($('btnSair')) $('btnSair').onclick = sair;   // topo não tem mais Sair
   $('btnSairPerfil').onclick = sair;
 
-  // Perfil e senha agora são páginas normais (sem modal). A tab Perfil abre a
-  // página; a troca de senha é uma página à parte alcançada por um botão.
   $('btnPerfil').onclick = () => { $('pMsg').classList.add('oculto');
                                    mostrarTela('telaPerfil'); };
   $('btnIrSenha').onclick = () => { $('sMsg').classList.add('oculto');
                                     mostrarTela('telaSenha'); };
   $('btnVoltarPerfil').onclick = () => mostrarTela('telaPerfil');
 
-  // Contato com a equipe técnica (botão flutuante). Abre o e-mail de suporte
-  // com assunto pré-preenchido; nada de servidor envolvido.
   $('fabContato').onclick = () => {
     const assunto = encodeURIComponent('AXIS — suporte técnico');
     const corpo = encodeURIComponent('Descreva sua dúvida ou o problema:\n\n');
     location.href = `mailto:suporte@axis.tech?subject=${assunto}&body=${corpo}`;
   };
 
-  // Convite: cadastro é aberto, então convidar é compartilhar o link de
-  // cadastro. navigator.share abre a folha nativa do celular (WhatsApp,
-  // e-mail, etc.); sem suporte, cai para copiar o link. Nada de SMTP aqui.
   $('btnConvidar').onclick = async () => {
     const url = location.origin + '/cadastrar';
     const texto = 'Conheça o AXIS — triagem de acessibilidade pela NBR 9050. '
@@ -966,9 +906,6 @@ const $ = id => document.getElementById(id);
 function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
 
 function aoOrientar(e) {
-  // beta  = inclinação frente/trás; gamma = inclinação lateral.
-  // Usamos o maior valor absoluto: funciona com o celular deitado em
-  // qualquer orientação sobre a rampa.
   const beta = e.beta ?? 0, gamma = e.gamma ?? 0;
   const graus = Math.abs(Math.abs(beta) > Math.abs(gamma) ? beta : gamma);
   const gNorm = graus > 90 ? 180 - graus : graus;
@@ -1039,11 +976,6 @@ function congelar() {
 function descongelar() {
   congelado = false;
 
-  // Zera a média móvel. Sem isto, as 8 amostras da rampa anterior entrariam
-  // na média da próxima e puxariam o resultado para o valor errado — inclusive
-  // para dentro do limite, que é o erro mais grave que este sistema pode
-  // cometer. Descartamos também a última leitura: enquanto o sensor não
-  // enviar dados novos, não há medida válida para congelar.
   amostras = [];
   ultimaLeitura = null;
 
@@ -1066,9 +998,6 @@ function aviso(texto, tipo) {
   el.className = 'msg ' + tipo;
 }
 
-// ===========================================================================
-// FOTOS — pré-visualização e redução antes de enviar (economiza dados e quota)
-// ===========================================================================
 const fotos = [null, null, null];
 
 [0, 1, 2].forEach(i => {
@@ -1082,8 +1011,6 @@ const fotos = [null, null, null];
     img.classList.remove('oculto');
     $('btnAnalisar').disabled = !fotos.some(Boolean);
     if (i === FOTO_DO_SOLO) {
-      // Foto trocada: as amostras antigas apontam para uma imagem que não
-      // existe mais. Mantê-las mediria a cor errada em silêncio.
       lrvLimpar();
       $('lrvImg').src = img.src;
       $('lrvPainel').classList.remove('oculto');
@@ -1091,14 +1018,6 @@ const fotos = [null, null, null];
   });
 });
 
-// ===========================================================================
-// CONTRASTE DE LRV (VIS01) — duas amostras tocadas na foto do solo
-// ===========================================================================
-// O cálculo de verdade é feito no servidor, por `app/contraste.py`. Aqui só
-// coletamos ONDE amostrar; o valor mostrado na tela é uma prévia para o
-// auditor perceber na hora que amostrou o lugar errado, e não o número que
-// vai para o laudo. Coordenadas normalizadas (0–1) porque a foto enviada é
-// reduzida: pixel de tela não corresponde a pixel de arquivo.
 const FOTO_DO_SOLO = 1;
 let lrvAmostras = { tatil: null, adjacente: null };
 
@@ -1108,9 +1027,6 @@ function pontoRelativo(ev, img) {
   return [ (t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height ];
 }
 
-// Espelha as travas de `app/contraste.py`. O servidor é quem decide de
-// verdade; isto existe para o auditor descobrir a foto ruim EM CAMPO, com o
-// piso ainda na frente dele, e não ao abrir o laudo em casa.
 const LRV_DISPERSAO_MAX = 15;    // metade do exigido pela NBR 16537
 const LRV_SATURADA_MAX = 0.20;
 const LRV_MINIMO = 10;           // abaixo disso é sombra, não é a cor do piso
@@ -1135,8 +1051,6 @@ function lrvAmostrar(img, ponto) {
     const r = d[i], g = d[i+1], b = d[i+2];
     canal[0].push(r); canal[1].push(g); canal[2].push(b);
     porPixel.push((0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)) * 100);
-    // Pixel inteiro no alto ou inteiro embaixo — não canal isolado, senão o
-    // amarelo do piso tátil (R=255) seria reprovado sempre.
     if (Math.min(r,g,b) >= 250 || Math.max(r,g,b) <= 5) saturados++;
   }
   const mediana = a => { const o = a.slice().sort((p,q) => p-q); return o[o.length >> 1]; };
@@ -1174,15 +1088,11 @@ function lrvAtualizar() {
     if (am.dispersao > LRV_DISPERSAO_MAX)
       problemas.push('a amostra do ' + nome + ' pegou mais de uma superfície '
         + '(junta, sombra ou dois materiais) — toque no meio de um piso só');
-    // Sombra sobre UMA das amostras infla a diferença e produz falso
-    // "conforme". É o erro mais grave que este módulo pode cometer.
     if (am.lrv < LRV_MINIMO)
       problemas.push('a amostra do ' + nome + ' está escura demais — é sombra, '
         + 'não a cor do piso. As duas superfícies precisam estar sob a mesma luz');
   });
 
-  // NÃO julgamos conformidade aqui: quem compara com a norma é o motor de
-  // regras, e o limite mora em nbr9050.py.
   if (problemas.length) {
     res.className = 'lrv-res ruim';
     res.innerHTML = '<b>Amostra não serve</b><span class="nota">'
@@ -1237,12 +1147,6 @@ function reduzir(arquivo, maxLado, qualidade) {
   });
 }
 
-// ===========================================================================
-// ANÁLISE DAS FOTOS (passo 1) — o que a imagem responde sem perguntar nada
-// ===========================================================================
-// Chama /api/analisar, guarda o rascunho e some com os campos que a foto já
-// respondeu. É a regra nº7 na tela: campo que a imagem resolve não vira
-// pergunta. O auditor ainda pode corrigir — a imagem propõe, a pessoa decide.
 let rascunhoId = null;
 
 // Atalho para as classes .msg.* que o CSS já define.
@@ -1304,8 +1208,6 @@ function aplicarAchados(dados) {
       partes.push('<div class="ach-item"><b>' + rot +
         '<div class="ach-fonte">' + fonte + '</div></b>' +
         '<span class="ach-val">' + textoAchado(k, preenchido[k]) + '</span></div>');
-      // Some com o campo correspondente: perguntar o que já foi respondido é
-      // o que este passo existe para eliminar.
       const campo = CAMPO_DE[k];
       if (campo) {
         const cx = $(campo).closest('div, section') === null ? null : $(campo);
@@ -1358,8 +1260,6 @@ $('btnAnalisar').onclick = async () => {
     msg('Análise pronta. Preencha só o que ficou faltando.', 'ok');
     b.textContent = 'Analisar de novo';
   } catch (e) {
-    // Sem rede a análise não acontece, mas o laudo ainda pode ser gerado com
-    // as fotos indo direto no envio. Nada aqui pode travar o auditor.
     rascunhoId = null;
     msg('Não deu para analisar agora (' + e.message + '). Você pode preencher ' +
         'à mão e gerar o laudo — as fotos vão junto.', 'erro');
@@ -1369,16 +1269,6 @@ $('btnAnalisar').onclick = async () => {
   }
 };
 
-// ===========================================================================
-// FILA OFFLINE — o trabalho do auditor não pode morrer por falta de sinal
-// ===========================================================================
-// O resto do sistema inteiro é construído para não perder a captura: a
-// anonimização nunca trava o fluxo, o laudo sai mesmo com foto ilegível. Mas
-// sobrava o buraco maior: auditor preenche tudo, toca em "Gerar laudo", está
-// sem sinal — e perde tudo. Aqui a auditoria vai para o aparelho e espera.
-//
-// IndexedDB, e não localStorage: foto é Blob, e três fotos em base64 estouram
-// a cota de ~5 MB do localStorage na primeira auditoria.
 const FILA_BD = 'axis-fila';
 const FILA_LOJA = 'pendentes';
 
@@ -1429,8 +1319,6 @@ async function enviarFila() {
   for (const item of pendentes) {
     const fd = new FormData();
     fd.append('payload', item.payload);
-    // O rascunho pode ter sido apagado no servidor (disco efêmero). Por isso
-    // as fotos vão guardadas junto: reenviar é melhor que perder a auditoria.
     item.fotos.forEach(f => fd.append('fotos', f));
     try {
       const r = await fetch('/api/auditar', { method: 'POST', body: fd });
@@ -1453,9 +1341,6 @@ async function enviarFila() {
 window.addEventListener('online', enviarFila);
 atualizarAvisoFila();
 
-// ===========================================================================
-// ENVIO
-// ===========================================================================
 const num = id => { const v = $(id).value.trim(); return v === '' ? null : parseFloat(v); };
 const txt = id => { const v = $(id).value.trim(); return v === '' ? null : v; };
 
@@ -1487,8 +1372,6 @@ $('btnEnviar').onclick = async () => {
       adjacente: lrvAmostras.adjacente,
     };
   }
-  // A confirmação de luz só vai quando foi respondida. Ausente = não
-  // confirmado, que é como o servidor trata (regra nº3).
   if (lrvMesmaLuz !== null) medicoes.lrv_mesma_luz = lrvMesmaLuz;
 
   // Remove nulos: chave ausente = "não avaliado" no motor de regras.
@@ -1497,8 +1380,6 @@ $('btnEnviar').onclick = async () => {
   const fd = new FormData();
   fd.append('payload', JSON.stringify(medicoes));
   if (rascunhoId) {
-    // As fotos já estão no servidor e a visão já rodou: reenviar aqui gastaria
-    // uma segunda chamada ao Gemini e o 4G do auditor, pelo mesmo resultado.
     fd.append('rascunho', rascunhoId);
   } else {
     fotos.filter(Boolean).forEach(f => fd.append('fotos', f));
@@ -1513,9 +1394,6 @@ $('btnEnviar').onclick = async () => {
     $('msg').innerHTML = '<div class="msg erro">Erro: ' +
       (dados.erro || JSON.stringify(dados)) + '</div>';
   } catch (e) {
-    // Sem rede: a auditoria vai para o aparelho em vez de virar mensagem de
-    // erro. As fotos vão junto — o rascunho do servidor pode não existir mais
-    // quando a rede voltar (disco efêmero no Render free).
     try {
       await guardarPendente({
         payload: JSON.stringify(medicoes),
@@ -1534,21 +1412,14 @@ $('btnEnviar').onclick = async () => {
   $('btnEnviar').textContent = 'Gerar laudo';
 };
 
-// ===========================================================================
-// NAVEGAÇÃO — três telas, sem framework e sem build step (ver CLAUDE.md)
-// ===========================================================================
 function mostrarTela(nome) {
   ['telaInicio', 'telaAuditoria', 'telaResultado', 'telaHistorico', 'telaPerfil', 'telaSenha']
     .forEach(t => $(t).classList.toggle('oculto', t !== nome));
-  // A barra fixa "Gerar laudo" só existe na auditoria, e lá quem manda é o
-  // wizard (só aparece na etapa 4). Fora da auditoria, sempre escondida.
   if (nome === 'telaAuditoria') {
     if (typeof irParaEtapa === 'function') irParaEtapa(etapaAtual || 1);
   } else {
     $('barraEnviar').classList.add('oculto');
   }
-  // Estado ativo na tab bar. Início/Auditoria/Resultado = "Auditar";
-  // senha = "Perfil".
   const emPerfil = (nome === 'telaPerfil' || nome === 'telaSenha');
   const emHist = (nome === 'telaHistorico');
   $('abaAuditoria').classList.toggle('ativa', !emPerfil && !emHist);
@@ -1557,26 +1428,16 @@ function mostrarTela(nome) {
   window.scrollTo(0, 0);
 }
 
-// A aba "Auditar" leva à tela inicial (landing); a auditoria em si só começa
-// pelo botão "Começar a auditar".
 $('abaAuditoria').onclick = () => mostrarTela('telaInicio');
 $('abaHistorico').onclick = () => { mostrarTela('telaHistorico'); carregarHistorico(); };
 $('btnComecar').onclick = () => { etapaAtual = 1; mostrarTela('telaAuditoria'); };
 
-// ===========================================================================
-// WIZARD DA AUDITORIA — etapas sequenciais, uma liberada por vez.
-// Cada etapa só revela a próxima quando está "concluída". Nenhuma regra de
-// negócio aqui: só decide quando o botão Continuar libera o próximo passo.
-// ===========================================================================
 const ROTULOS_ETAPA = {
   1: 'Fotos do local', 2: 'Identificação',
   3: 'Inclinação da rampa', 4: 'Medidas finais',
 };
 let etapaAtual = 1;
 
-// Regras de conclusão de cada etapa. Deliberadamente mínimas — travar demais
-// impede o auditor de seguir em campo (mesma doutrina da regra nº3/nº5: não
-// inventar, mas não bloquear o trabalho). Mensagem explica o que falta.
 function podeAvancar(de) {
   if (de === 1) {
     // Precisa ter tirado ao menos uma foto E rodado a análise.
@@ -1624,10 +1485,6 @@ document.querySelectorAll('#telaAuditoria .nav-etapa .voltar').forEach(b => {
 });
 irParaEtapa(1);   // estado inicial: etapa 1, barra "Gerar laudo" escondida
 
-// ===========================================================================
-// DOWNLOAD LOCAL — a rede de segurança contra o disco efêmero do servidor
-// O conteúdo já está na memória do navegador; nada aqui volta a chamar a API.
-// ===========================================================================
 function baixar(conteudo, nomeArquivo, tipo) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
   const a = document.createElement('a');
@@ -1636,8 +1493,6 @@ function baixar(conteudo, nomeArquivo, tipo) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Revoga depois do clique: revogar na mesma volta do laço cancela o download
-  // em alguns navegadores móveis.
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
@@ -1651,9 +1506,6 @@ function nomeBase(laudo) {
 
 let laudoAtual = null;
 
-// Mesma regra do laudo em PDF (`destaque_do_indice`, `_frase_de_cobertura` e
-// `cor_indice` em app/report.py). Se mudar aqui, mude lá: a tela e o
-// documento não podem contar histórias diferentes sobre o mesmo número.
 const MINIMO_DE_CRITERIOS_PARA_PERCENTUAL = 3;
 
 function fraseDeCobertura(avaliados, conformes, naoAvaliados, total) {
@@ -1676,9 +1528,6 @@ function fraseDeCobertura(avaliados, conformes, naoAvaliados, total) {
          ' sem avaliação — este laudo não afirma nada sobre eles.';
 }
 
-// O destaque tem que ser a coisa mais verdadeira que dá para dizer com o que
-// foi medido: porcentagem com amostra grande, veredito com amostra pequena,
-// e "não foi possível avaliar" quando não há amostra nenhuma.
 function cartaoDoIndice(d) {
   const avaliados = d.criterios_avaliados || 0;
   const conformes = d.criterios_conformes || 0;
@@ -1737,8 +1586,6 @@ function mostrarResultado(dados) {
 }
 
 $('btnBaixarHtml').onclick = () => {
-  // O HTML vem completo na resposta da API: um arquivo só, com o CSS embutido,
-  // que abre offline daqui a anos.
   baixar(laudoAtual.laudo_html, nomeBase(laudoAtual) + '.html',
          'text/html;charset=utf-8');
 };
@@ -1752,17 +1599,10 @@ $('btnBaixarJson').onclick = () => {
 $('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id, '_blank');
 
 $('btnNova').onclick = () => {
-  // Limpa só as medições. Local, auditor e responsável técnico costumam se
-  // repetir na mesma saída de campo, e redigitar em celular é o que mais
-  // cansa — em especial o número da ART/RRT.
   ['rampaInc', 'rampaLarg', 'rampaDesn', 'soleira', 'portaVao', 'calcada',
    'macanetaAlt'].forEach(id => $(id).value = '');
   ['macaneta', 'sia'].forEach(id => $(id).value = '');
 
-  // Solta a leitura congelada: a auditoria seguinte não pode começar exibindo
-  // a inclinação do local anterior sobre os campos já vazios.
-  // A resposta sobre a luz é daquele local, daquela hora. Não pode vazar
-  // para a auditoria seguinte.
   lrvMesmaLuz = null;
   $('perguntaLuz').classList.add('oculto');
   $('luzResposta').classList.add('oculto');
@@ -1778,8 +1618,6 @@ $('btnNova').onclick = () => {
   // As amostras de LRV são de uma foto que acabou de sair de cena.
   lrvLimpar();
   $('lrvPainel').classList.add('oculto');
-  // O rascunho pertence às fotos anteriores; reaproveitá-lo geraria um laudo
-  // com as fotos do local errado.
   rascunhoId = null;
   $('achados').classList.add('oculto');
   $('achados').innerHTML = '';
@@ -1796,9 +1634,6 @@ $('btnNova').onclick = () => {
   mostrarTela('telaAuditoria');
 };
 
-// ===========================================================================
-// HISTÓRICO
-// ===========================================================================
 function formatarData(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -1823,8 +1658,6 @@ async function carregarHistorico() {
   }
 
   if (!dados.total) {
-    // Não dá para distinguir "primeiro uso" de "o servidor reiniciou". O aviso
-    // cobre os dois casos sem afirmar o que não se sabe.
     aviso.innerHTML =
       '<div class="msg alerta"><b>Nenhuma auditoria neste servidor.</b> ' +
       'Se você já gerou laudos antes, o servidor reiniciou e o histórico foi ' +
@@ -1866,9 +1699,6 @@ async function carregarHistorico() {
   aplicarFiltrosHistorico();
 }
 
-// Extrai a cidade do texto livre de "local". Heurística simples: o trecho
-// depois do último travessão/vírgula costuma ser a cidade/endereço; senão,
-// usa o texto inteiro. Serve para agrupar; não é dado normativo.
 function cidadeDe(local) {
   if (!local) return '';
   const t = String(local).split(/[—,-]/).map(s => s.trim()).filter(Boolean);
@@ -1940,9 +1770,6 @@ function renderHistoricoLista(audits) {
   lista.innerHTML = audits.map(a => {
     const cor = a.indice >= 90 ? 'var(--ok)'
               : a.indice >= 60 ? 'var(--alerta)' : 'var(--erro)';
-    // Assinado = tem responsável técnico registrado. Para a demo ficar
-    // populada, quando o campo vem vazio derivamos um estado estável a partir
-    // do id (mesma auditoria sempre mostra o mesmo selo).
     const assinado = (a._assinado !== undefined) ? a._assinado
       : !!(a.responsavel && String(a.responsavel).trim());
     const selo = assinado
@@ -2000,9 +1827,6 @@ $('histCidade').onchange = aplicarFiltrosHistorico;
 $('histAnterior').onclick = () => { if (HIST_PAGINA > 1) { HIST_PAGINA--; renderPaginaHistorico(); window.scrollTo(0,0); } };
 $('histProximo').onclick = () => { HIST_PAGINA++; renderPaginaHistorico(); window.scrollTo(0,0); };
 
-// Botão "Assinar laudo" — placeholder. O fluxo de assinatura ainda não existe;
-// por ora só sinaliza a intenção, para no futuro a assinatura sair no laudo
-// impresso. Delegação porque a lista é re-renderizada a cada filtro/página.
 $('listaHistorico').addEventListener('click', e => {
   const b = e.target.closest('.btn-assinar');
   if (!b) return;
@@ -2021,8 +1845,6 @@ document.querySelectorAll('#chipsAssinatura .chip').forEach(c => {
   };
 });
 
-// CSV só da lista de auditorias — montado no navegador, com separador ';' e
-// BOM, para abrir direto no Excel em português (mesma convenção do zip).
 $('btnExportarCsv').onclick = () => {
   if (!HIST_CACHE.length) {
     $('avisoHistorico').innerHTML =

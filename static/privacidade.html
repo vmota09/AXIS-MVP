@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101214">
+<title>AXIS — termos e privacidade</title>
+<link rel="icon" href="/icons/favicon.ico">
+<link rel="stylesheet" href="/auth.css">
+<style>
+  body{align-items:flex-start;}
+  .cartao{max-width:720px;}
+  .texto h2{font-size:17px;margin:26px 0 6px;letter-spacing:-.2px;}
+  .texto p,.texto li{font-size:15px;line-height:1.55;color:var(--tinta);}
+  .texto ul{padding-left:20px;margin:6px 0;}
+  .texto .versao{font-size:13px;color:var(--cinza);text-align:center;margin:0 0 8px;}
+  .texto .destaque{background:#fff8e6;border-radius:12px;padding:12px 14px;}
+</style>
+</head>
+<body>
+  <main class="cartao texto">
+    <div class="marca"><img src="/icons/axis-symbol-black.png" alt=""><span>AXIS</span></div>
+    <h1>Termos de uso e privacidade</h1>
+    <p class="versao">Versão de piloto · outubro de 2026</p>
+
+    <p class="destaque"><strong>Em uma frase:</strong> o AXIS gera um
+    pré-diagnóstico de acessibilidade a partir de fotos e medições. Ele não é
+    laudo técnico, não substitui profissional habilitado com ART ou RRT, e os
+    seus dados servem para produzir os seus relatórios — não são vendidos nem
+    cedidos.</p>
+
+    <h2>1. Quem somos</h2>
+    <p>O AXIS é um projeto em fase de piloto, originado na extensão
+    universitária do IFC — Campus Camboriú. Para qualquer assunto sobre seus
+    dados, inclusive pedidos de acesso, correção ou exclusão, escreva para
+    <strong>{{CONTATO}}</strong>.</p>
+
+    <h2>2. O que o AXIS é, e o que não é</h2>
+    <ul>
+      <li>É uma ferramenta de <strong>triagem</strong>: confronta as medidas
+        informadas e o que foi identificado nas fotos com parâmetros da ABNT
+        NBR 9050:2020.</li>
+      <li><strong>Não é laudo com valor legal.</strong> Laudo de acessibilidade
+        exige profissional habilitado no CAU ou no CREA, com RRT ou ART. O
+        AXIS não assina documentos: quando você informa um responsável técnico,
+        o sistema apenas registra essa declaração.</li>
+      <li>Os parâmetros normativos estão em validação com profissional
+        habilitado. Enquanto isso, todo relatório traz a marca de documento
+        preliminar.</li>
+      <li>Na dúvida, o sistema reprova ou marca o item como "não avaliado" —
+        nunca afirma conformidade sem medida.</li>
+    </ul>
+
+    <h2>3. Que dados coletamos</h2>
+    <ul>
+      <li><strong>Conta:</strong> e-mail, nome, e, se você informar,
+        organização e local de atuação. A senha nunca é guardada — apenas uma
+        versão cifrada (hash) que não permite recuperá-la.</li>
+      <li><strong>Auditorias:</strong> as medições que você digita, as fotos
+        enviadas, o local auditado e, se informados, os dados do responsável
+        técnico (nome, registro no conselho e número de ART/RRT).</li>
+    </ul>
+
+    <h2>4. Para que usamos</h2>
+    <ul>
+      <li>Para gerar e guardar os seus relatórios e o seu histórico.</li>
+      <li>Para enviar e-mails da própria conta (confirmação de cadastro e
+        redefinição de senha). Não enviamos propaganda.</li>
+      <li>Para medir e melhorar a precisão do sistema, sempre a partir de
+        dados já anonimizados.</li>
+    </ul>
+    <p>Cada usuário vê apenas as próprias auditorias. Não vendemos nem cedemos
+    seus dados.</p>
+
+    <h2>5. Fotos e pessoas</h2>
+    <ul>
+      <li>Antes de serem gravadas, as fotos passam por um borrão automático de
+        rostos e placas de veículo. <strong>Esse borrão não é infalível</strong>:
+        pode deixar passar rosto de perfil, pequeno, com máscara ou contra a
+        luz.</li>
+      <li>Por isso, <strong>não fotografe pessoas</strong>. Enquadre o
+        elemento auditado (rampa, piso, porta) e espere quem estiver passando
+        sair da cena.</li>
+    </ul>
+
+    <h2>6. Com quem os dados são compartilhados</h2>
+    <ul>
+      <li><strong>Google (Gemini API):</strong> as fotos, já com o borrão
+        aplicado, são enviadas para análise de imagem — o que aparece na foto,
+        nunca medidas.</li>
+      <li><strong>Provedor de hospedagem</strong> onde o sistema roda e
+        <strong>provedor de e-mail</strong> usado para os e-mails da conta.</li>
+      <li>Autoridades, apenas quando exigido por lei.</li>
+    </ul>
+
+    <h2>7. Por quanto tempo guardamos</h2>
+    <p>Enquanto sua conta existir. Você pode baixar tudo o que é seu pelo
+    botão "Exportar tudo" a qualquer momento, e pedir a exclusão da conta e
+    das auditorias pelo contato acima.</p>
+
+    <h2>8. Seus direitos (LGPD)</h2>
+    <p>Você pode pedir confirmação de que tratamos seus dados, acesso, correção,
+    portabilidade e exclusão, e revogar o consentimento — pelo contato da
+    seção 1.</p>
+
+    <h2>9. Fase de piloto</h2>
+    <p>O serviço é oferecido gratuitamente durante o piloto, como está, e pode
+    ficar indisponível ou mudar. Guarde uma cópia dos laudos que forem
+    importantes para você. As decisões tomadas a partir de um relatório são de
+    responsabilidade de quem as toma e do profissional que eventualmente o
+    revisar e assinar.</p>
+
+    <div class="links"><a href="/cadastrar">Criar conta</a><a href="/login">Entrar</a></div>
+  </main>
+</body>
+</html>

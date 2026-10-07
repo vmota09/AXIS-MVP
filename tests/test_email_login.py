@@ -1,11 +1,4 @@
-"""
-Identificador por e-mail e tokens assinados de verificação/redefinição.
-
-Mesma doutrina do resto do login: nada é guardado no banco, tudo é assinado
-com AXIS_SEGREDO e expira sozinho. Estes testes travam as garantias que a
-segurança do fluxo depende — token só vale para a finalidade certa, reset é
-de uso único, tudo cai para inválido em vez de estourar.
-"""
+"""Identificador por e-mail e tokens assinados de verificação/redefinição."""
 
 import pytest
 

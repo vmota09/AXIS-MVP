@@ -1,18 +1,4 @@
-"""
-Cálculo de contraste cromático (LRV) direto da imagem.
-
-Este módulo é o exemplo mais claro de que boa parte do AXIS não precisa de IA.
-LRV (Light Reflectance Value) é a luminância relativa da superfície numa escala
-de 0 (preto absoluto) a 100 (branco absoluto). É matemática de colorimetria,
-determinística e barata.
-
-A NBR 16537 exige diferença mínima de 30 pontos de LRV entre o piso tátil e o
-piso adjacente. Sem esse contraste, a sinalização é invisível para quem tem
-baixa visão — que no Censo 2022 é o maior grupo: 7,9 milhões de pessoas com
-dificuldade de enxergar.
-
-Dependência: apenas Pillow e numpy. Nada de GPU, nada de modelo.
-"""
+"""Cálculo de contraste cromático (LRV) direto da imagem."""
 
 from pathlib import Path
 
@@ -28,11 +14,7 @@ def _srgb_para_linear(canal: np.ndarray) -> np.ndarray:
 
 
 def lrv_de_rgb(r: float, g: float, b: float) -> float:
-    """LRV de uma cor RGB (0–255). Retorna valor de 0 a 100.
-
-    Usa os coeficientes de luminância da recomendação ITU-R BT.709,
-    que é o padrão adotado nas normas de acessibilidade visual.
-    """
+    """LRV de uma cor RGB (0–255)."""
     rgb = np.array([r, g, b], dtype=float) / 255.0
     lin = _srgb_para_linear(rgb)
     y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
@@ -41,14 +23,7 @@ def lrv_de_rgb(r: float, g: float, b: float) -> float:
 
 def lrv_de_regiao(imagem: str | Path | Image.Image,
                   caixa: tuple[int, int, int, int] | None = None) -> float:
-    """LRV médio de uma região da imagem.
-
-    `caixa` é (esquerda, topo, direita, base) em pixels. Se None, usa a imagem
-    inteira. Na integração com o detector, a caixa vem da bounding box.
-
-    Usa a MEDIANA por canal, não a média: mediana resiste a reflexos, sombras
-    e pixels saturados, que são comuns em foto de calçada sob sol forte.
-    """
+    """LRV médio de uma região da imagem."""
     img = Image.open(imagem) if not isinstance(imagem, Image.Image) else imagem
     img = img.convert("RGB")
     if caixa:
@@ -62,10 +37,7 @@ def lrv_de_regiao(imagem: str | Path | Image.Image,
 def diferenca_lrv(imagem: str | Path | Image.Image,
                   caixa_a: tuple[int, int, int, int],
                   caixa_b: tuple[int, int, int, int]) -> dict:
-    """Diferença de LRV entre duas regiões — o valor que a norma exige.
-
-    Uso típico: caixa_a = piso tátil detectado, caixa_b = piso adjacente.
-    """
+    """Diferença de LRV entre duas regiões — o valor que a norma exige."""
     a = lrv_de_regiao(imagem, caixa_a)
     b = lrv_de_regiao(imagem, caixa_b)
     return {

@@ -1,6 +1,3 @@
-/* AXIS — estilo compartilhado das telas de conta (login, cadastro, etc.).
-   Visual estilo iOS, claro, com a identidade da marca. Azul de sistema como
-   acento secundário; grafite nas ações principais. Sem build step. */
 :root{
   --grafite:#101214; --azul:#0a84ff; --azul-esc:#0060df; --azul-claro:#eaf4ff;
   --ok:#34c759; --erro:#ff3b30; --tinta:#1c1c1e; --cinza:#8e8e93;

@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""
-Bancada de calibração: quanto o AXIS erra contra instrumento.
-
-Fica fora de `app/` de propósito — nada aqui roda em produção.
-
-O CICLO COMPLETO
-----------------
-1. `GET /api/exportar/tudo` devolve um zip com `calibracao.csv`, uma linha por
-   medida numérica, com quatro colunas vazias no fim.
-2. Em campo, o auditor mede o MESMO ponto com trena/inclinômetro e preenche
-   `valor_referencia` e `instrumento`.
-3. Esta ferramenta lê o arquivo preenchido e diz o tamanho do erro.
-
-O passo 3 não existia. O CSV saía, era preenchido, e não havia o que fizesse a
-conta — a pergunta "qual a margem do AXIS contra instrumento profissional"
-ficava sem resposta, e ela é pré-requisito para uso comercial.
-
-O NÚMERO QUE IMPORTA NÃO É O ERRO MÉDIO
----------------------------------------
-Erro médio bonito esconde o que mata este produto. O que decide é quantas
-vezes o erro **inverteu o veredito** — o AXIS disse conforme e o instrumento
-diz que não. É o falso "conforme" da regra nº5, medido em vez de temido.
-Por isso o relatório separa inversão perigosa (conforme → não conforme) de
-inversão cautelosa (não conforme → conforme), que só custa uma revisita.
-
-USO
----
-    python3 ferramentas/aferir_calibracao.py calibracao.csv
-"""
+"""Bancada de calibração: compara a medida do AXIS com a do instrumento."""
 
 import csv
 import statistics
@@ -53,24 +25,12 @@ def _numero(texto):
 
 
 def _separador(cabecalho: str) -> str:
-    """`;` ou `,`.
-
-    `app/exportar.py` grava com `;` e BOM de propósito, para o Excel em
-    português não tratar "8,33" como texto. Mas a planilha volta de campo
-    depois de passar por Excel, Google Sheets ou LibreOffice, e cada um salva
-    do seu jeito. Ler só um separador faria a ferramenta falhar justamente no
-    arquivo que o próprio sistema produziu.
-    """
+    """`;` ou `,`."""
     return ";" if cabecalho.count(";") >= cabecalho.count(",") else ","
 
 
 def ler(caminho: str | Path) -> list[dict]:
-    """Linhas com referência preenchida. As outras saem da conta.
-
-    Regra nº3 aplicada à própria medição: linha sem valor de instrumento é
-    linha não medida. Contá-la como acerto produziria uma acurácia bonita e
-    falsa — exatamente o que esta ferramenta existe para evitar.
-    """
+    """Linhas com referência preenchida."""
     with open(caminho, encoding="utf-8-sig", newline="") as f:
         primeira = f.readline()
         f.seek(0)
@@ -95,10 +55,7 @@ def ler(caminho: str | Path) -> list[dict]:
 
 
 def _veredito(codigo: str, valor: float) -> str | None:
-    """Conforme ou não conforme, consultando a norma — nunca recalculando.
-
-    Regra nº1: o limite mora em `nbr9050.py`. Aqui ele é lido, e só.
-    """
+    """Conforme ou não conforme, consultando a norma — nunca recalculando."""
     parametro = next(
         (p for p in nbr9050.TODOS_PARAMETROS.values() if p.codigo == codigo), None)
     if parametro is None:
@@ -130,8 +87,6 @@ def analisar(pares: list[dict]) -> dict:
             "erro_medio": round(statistics.fmean(erros), 3),
             "erro_absoluto_medio": round(statistics.fmean(absolutos), 3),
             "pior_caso": round(max(absolutos), 3),
-            # Viés: erro médio longe de zero significa erro sistemático, que é
-            # corrigível. Erro médio zero com desvio alto é ruído, que não é.
             "desvio": round(statistics.stdev(erros), 3) if len(erros) > 1 else 0.0,
         })
 

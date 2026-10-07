@@ -1,36 +1,4 @@
-"""
-Login mínimo — o suficiente para abrir aos primeiros usuários.
-
-O QUE ISTO É, E O QUE NÃO É
----------------------------
-É uma porta: impede que qualquer pessoa com o endereço faça auditoria e gere
-laudo com a marca do AXIS. **Não é** sistema de identidade: não tem cadastro
-aberto, recuperação de senha, papéis, nem convite por e-mail. O CLAUDE.md
-adiou autenticação até haver produto validado; isto é o mínimo para o produto
-sair a campo sem ficar aberto ao mundo, e deve ser substituído quando houver
-usuário pagante.
-
-POR QUE NÃO ENTROU BIBLIOTECA NENHUMA
--------------------------------------
-Tudo aqui é biblioteca padrão: `hashlib.scrypt` para a senha, `hmac` para
-assinar o cookie, `secrets` para comparar em tempo constante. A regra de
-estilo do projeto diz que cada `pip install` é dívida, e autenticação de
-sessão assinada cabe em cem linhas. Trocar por `authlib` ou `fastapi-users`
-depois é substituir este arquivo, não desmontar o sistema.
-
-DECISÕES QUE VALE CONHECER
---------------------------
-- **Senha nunca é guardada.** Vai para `scrypt` com sal aleatório por usuário.
-  Se o banco vazar, as senhas não vêm junto.
-- **Sessão assinada, não guardada.** O cookie carrega usuário e validade,
-  assinados com `AXIS_SEGREDO`. Não há tabela de sessões para consultar a cada
-  requisição, e reiniciar o servidor não desloga ninguém.
-- **Sem `AXIS_SEGREDO` definido, o sistema sorteia um na subida** e avisa no
-  log: funciona para teste local, e todo reinício desloga. Em produção,
-  defina a variável.
-- **Cookie `HttpOnly` e `SameSite=Lax`**: JavaScript da página não lê o
-  cookie, e ele não viaja em requisição de outro site.
-"""
+"""Senha (scrypt), sessão assinada em cookie e tokens de e-mail, sem tabela de sessões."""
 
 import hashlib
 import hmac
@@ -43,20 +11,13 @@ import time
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 
 COOKIE = "axis_sessao"
-DURACAO_SESSAO = 30 * 24 * 3600      # 30 dias: auditoria é trabalho de campo,
-                                     # e relogar no celular no meio da rua é
-                                     # o tipo de atrito que faz não usar.
+DURACAO_SESSAO = 30 * 24 * 3600      # 30 dias: relogar no campo, sem sinal, é inviável.
 
-# Validade dos tokens de e-mail. Curta de propósito: um link de verificação ou
-# de redefinição que vive por horas é uma chave esquecida na caixa de entrada.
 DURACAO_VERIFICACAO = 24 * 3600      # 24 h para confirmar o e-mail.
-DURACAO_REDEFINICAO = 60 * 60        # 1 h para redefinir a senha — janela
+DURACAO_REDEFINICAO = 60 * 60        # 1 h: reset é ação sensível.
 
 MINIMO_SENHA = 8                     # espelha ferramentas/usuario.py.
-                                     # curta porque reset é ação sensível.
 
-# Parâmetros do scrypt. n=2**14 leva ~50 ms num laptop — caro o bastante para
-# atrapalhar quem tenta força bruta, barato o bastante para o login não travar.
 _N, _R, _P = 2 ** 14, 8, 1
 
 
@@ -76,9 +37,7 @@ def _segredo() -> bytes:
 _SORTEADO = None
 
 
-# ---------------------------------------------------------------------------
 # Senha
-# ---------------------------------------------------------------------------
 
 def criar_hash(senha: str) -> str:
     """Hash da senha, com sal próprio, pronto para ir ao banco."""
@@ -101,9 +60,7 @@ def senha_confere(senha: str, guardado: str) -> bool:
     return hmac.compare_digest(derivado.hex(), esperado)
 
 
-# ---------------------------------------------------------------------------
 # Sessão
-# ---------------------------------------------------------------------------
 
 def _assinar(corpo: bytes) -> str:
     assinatura = hmac.new(_segredo(), corpo, hashlib.sha256).digest()
@@ -122,12 +79,7 @@ def criar_sessao(usuario: str) -> str:
 
 
 def usuario_da_sessao(cookie: str | None) -> str | None:
-    """Quem é o dono deste cookie, ou `None` se ele não vale.
-
-    Qualquer defeito — assinatura errada, formato torto, prazo vencido —
-    devolve `None`. Nunca levanta: cookie estragado é visitante deslogado, não
-    erro de servidor.
-    """
+    """Quem é o dono deste cookie, ou `None` se ele não vale."""
     if not cookie or "." not in cookie:
         return None
     try:
@@ -145,27 +97,13 @@ def usuario_da_sessao(cookie: str | None) -> str | None:
         return None
 
 
-# ---------------------------------------------------------------------------
 # E-mail — o identificador da conta
-# ---------------------------------------------------------------------------
 
-# Validação DELIBERADAMENTE frouxa. Não existe regex que aceite exatamente os
-# e-mails válidos da RFC 5322 e recuse os inválidos; tentar isso rejeita
-# endereços legítimos (com "+", subdomínios longos) e dá falsa sensação de
-# conferência. A ÚNICA prova de que o e-mail é real é o link de verificação
-# chegar — por isso o cadastro exige confirmação. Aqui só barramos o que
-# claramente não é endereço, para não gravar lixo nem tentar mandar e-mail
-# para "abc".
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def normalizar_email(email: str | None) -> str | None:
-    """Forma canônica do e-mail para servir de chave: sem espaços, minúsculo.
-
-    Devolve `None` se não parece um endereço. O minúsculo evita que
-    `Ana@x.com` e `ana@x.com` virem duas contas — domínio é sempre
-    case-insensitive, e a parte local, na prática, também.
-    """
+    """Forma canônica do e-mail para servir de chave"""
     if not isinstance(email, str):
         return None
     limpo = email.strip().lower()
@@ -173,18 +111,6 @@ def normalizar_email(email: str | None) -> str | None:
         return None
     return limpo
 
-
-# ---------------------------------------------------------------------------
-# Tokens de e-mail — verificação de cadastro e redefinição de senha
-# ---------------------------------------------------------------------------
-#
-# Mesma ideia da sessão: nada é guardado no banco. O token carrega o e-mail, a
-# finalidade e a validade, tudo assinado com AXIS_SEGREDO. Isso dá de graça:
-#   - expiração embutida (não há linha velha para varrer);
-#   - o token só vale para a finalidade que assinou — um link de verificação
-#     não redefine senha e vice-versa (campo `fim`);
-#   - o `nonce` embutido no hash da senha atual invalida o token de reset
-#     assim que a senha muda, então um link de reset já usado não serve de novo.
 
 def _token(email: str, finalidade: str, duracao: int,
            nonce: str = "") -> str:
@@ -196,10 +122,7 @@ def _token(email: str, finalidade: str, duracao: int,
 
 
 def _ler_token(token: str | None, finalidade: str) -> dict | None:
-    """Devolve o payload se o token é válido PARA ESTA finalidade, senão None.
-
-    Nunca levanta — token torto é link inválido, não erro de servidor.
-    """
+    """Devolve o payload se o token é válido PARA ESTA finalidade, senão None."""
     if not token or "." not in token:
         return None
     try:
@@ -229,12 +152,7 @@ def email_de_verificacao(token: str | None) -> str | None:
 
 
 def _nonce_da_senha(senha_hash: str) -> str:
-    """Marca curta e estável derivada do hash da senha atual.
-
-    Entra no token de reset. Quando a senha muda, o hash muda, o nonce muda, e
-    qualquer token de reset emitido antes deixa de casar — então um link de
-    redefinição vale uma vez só, sem precisar de tabela de tokens usados.
-    """
+    """Marca curta e estável derivada do hash da senha atual."""
     return hashlib.sha256(senha_hash.encode()).hexdigest()[:16]
 
 
@@ -245,12 +163,7 @@ def token_redefinicao(email: str, senha_hash: str) -> str:
 
 
 def email_de_redefinicao(token: str | None, senha_hash: str | None) -> str | None:
-    """E-mail dono do token de reset, ou None se o token não vale mais.
-
-    `senha_hash` é o hash ATUAL da conta: se o token foi emitido contra uma
-    senha que já mudou, o nonce não bate e o link é recusado — foi usado ou
-    ficou velho.
-    """
+    """E-mail dono do token de reset, ou None se o token não vale mais."""
     dados = _ler_token(token, "redefinir")
     if not dados or not senha_hash:
         return None

@@ -1,9 +1,4 @@
-"""
-A porta: nenhum endpoint de auditoria responde sem sessão.
-
-O risco que estes testes protegem não é vazamento de dado — é o sistema ficar
-aberto na internet gerando laudo com a marca AXIS para quem tiver o endereço.
-"""
+"""A porta"""
 
 import pytest
 from fastapi.testclient import TestClient

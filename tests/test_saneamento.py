@@ -1,11 +1,4 @@
-"""
-Higiene do payload — a fronteira entre o navegador e o motor de regras.
-
-Sondagem do endpoint com entradas hostis (set/2026) mostrou que payload torto
-derrubava a requisição com HTTP 500. A regra nº3 do CLAUDE.md manda dado
-ausente ou inválido virar "não avaliado"; 500 não é nem uma coisa nem outra, e
-em campo é o auditor perdendo a captura por causa de um caractere.
-"""
+"""Higiene do payload — a fronteira entre o navegador e o motor de regras."""
 
 import pytest
 
@@ -54,8 +47,6 @@ def test_numero_bom_passa_como_float():
 
 
 def test_negativo_passa_porque_quem_julga_e_a_norma():
-    # Saneamento cuida de tipo, não de plausibilidade — senão viraria regra
-    # normativa fora de `app/nbr9050.py` (regra nº1).
     assert saneamento.limpar({"rampa_inclinacao_pct": -5})["rampa_inclinacao_pct"] == -5.0
 
 

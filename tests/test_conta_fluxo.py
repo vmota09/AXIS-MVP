@@ -1,14 +1,4 @@
-"""
-Fluxo completo de conta pela API: cadastro aberto, verificação de e-mail,
-login barrado até verificar, recuperação e redefinição de senha, e edição de
-perfil. Roda em MODO DEV (sem SMTP): o link volta na resposta, que é como o
-teste pega o token sem servidor de e-mail.
-
-O que estes testes protegem, além do caminho feliz:
-- e-mail não verificado NÃO entra (senão a verificação é decorativa);
-- respostas de cadastro/recuperação não revelam se a conta existe;
-- edição de perfil exige sessão e não troca e-mail nem senha.
-"""
+"""Fluxo completo de conta pela API"""
 
 import pytest
 from fastapi.testclient import TestClient

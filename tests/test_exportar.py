@@ -1,10 +1,4 @@
-"""
-Testes da exportação completa.
-
-O que estes testes protegem: no disco efêmero, o .zip é a única cópia dos
-laudos que o usuário controla. Se ele sair incompleto ou ilegível no Excel, a
-perda só aparece quando já não há como recuperar.
-"""
+"""Testes da exportação completa."""
 
 import csv
 import io
@@ -38,9 +32,7 @@ def ler_csv(pacote, nome):
     return list(csv.DictReader(io.StringIO(texto), delimiter=";"))
 
 
-# ---------------------------------------------------------------------------
 # 1. Estrutura do pacote
-# ---------------------------------------------------------------------------
 
 def test_contem_os_arquivos_esperados(pacote):
     nomes = set(pacote.namelist())
@@ -51,8 +43,6 @@ def test_contem_os_arquivos_esperados(pacote):
 
 
 def test_zip_valido_mesmo_sem_nenhuma_auditoria():
-    # Banco vazio depois de um restart: exportar tem que devolver um pacote
-    # legível, com os cabeçalhos, e não um arquivo corrompido.
     pacote = zipfile.ZipFile(io.BytesIO(exportar.gerar_zip([])))
     assert pacote.testzip() is None
     assert ler_csv(pacote, "auditorias.csv") == []
@@ -65,16 +55,12 @@ def test_nome_do_arquivo_tem_data():
     assert nome == "axis_export_2026-08-06.zip"
 
 
-# ---------------------------------------------------------------------------
 # 2. O laudo dentro do pacote é autocontido
-# ---------------------------------------------------------------------------
 
 def test_html_e_regenerado_a_partir_do_banco(pacote):
     html = pacote.read("laudos/a1b2c3.html").decode("utf-8")
     assert "<!doctype html>" in html
     assert "Padaria do Zé" in html
-    # Autocontido: nada de <link>, <script> ou <img> apontando para fora — o
-    # arquivo precisa abrir no celular do cliente, offline, daqui a um ano.
     assert "<style>" in html
     assert "<link" not in html and "<script" not in html
 
@@ -93,9 +79,7 @@ def test_backup_json_permite_restaurar(pacote):
     assert dados[0]["resultado"]["resultados"]
 
 
-# ---------------------------------------------------------------------------
 # 3. CSV que abre no Excel brasileiro
-# ---------------------------------------------------------------------------
 
 def test_csv_tem_bom_utf8(pacote):
     # Sem o BOM, o Excel em português abre "Zé" como "ZÃ©".
@@ -119,15 +103,11 @@ def test_auditorias_csv_uma_linha_por_auditoria(pacote):
     assert linhas[0]["auditor"] == "Marcos"
 
 
-# ---------------------------------------------------------------------------
 # 4. Tabela de calibração — AXIS × trena
-# ---------------------------------------------------------------------------
 
 def test_calibracao_tem_uma_linha_por_medida_numerica(pacote):
     linhas = ler_csv(pacote, "calibracao.csv")
     codigos = {l["codigo"] for l in linhas}
-    # A inclinação da rampa é o alvo principal da calibração: é a única medida
-    # que vem de sensor, e não de trena.
     assert any(l["valor_axis"] == "6" for l in linhas)
     assert len(codigos) == len(linhas) == 2  # inclinação + largura da rampa
 
@@ -142,8 +122,6 @@ def test_calibracao_ignora_criterios_sem_medicao(pacote):
 
 def test_calibracao_tem_colunas_vazias_para_a_trena(pacote):
     linha = ler_csv(pacote, "calibracao.csv")[0]
-    # É a planilha que o auditor preenche em campo. Estas colunas existem
-    # justamente para ficarem em branco na exportação.
     assert linha["valor_referencia"] == ""
     assert linha["diferenca"] == ""
     assert linha["instrumento"] == ""

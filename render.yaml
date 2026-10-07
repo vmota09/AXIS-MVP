@@ -1,0 +1,41 @@
+# Render → New → Blueprint. Plano pago porque só ele tem disco persistente;
+# no gratuito, contas e laudos somem a cada reinício.
+# Depois do deploy, /api/versao deve mostrar "dados": "/data".
+services:
+  - type: web
+    name: axis
+    runtime: docker
+    plan: starter
+    region: virginia
+    healthCheckPath: /api/saude
+    disk:
+      name: axis-dados
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: AXIS_DADOS
+        value: /data
+      - key: AXIS_SEGREDO
+        generateValue: true
+      - key: AXIS_COOKIE_SEGURO
+        value: "1"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AXIS_USUARIO_INICIAL
+        sync: false
+      - key: AXIS_SENHA_INICIAL
+        sync: false
+      - key: AXIS_SMTP_HOST
+        sync: false
+      - key: AXIS_SMTP_PORTA
+        value: "587"
+      - key: AXIS_SMTP_USUARIO
+        sync: false
+      - key: AXIS_SMTP_SENHA
+        sync: false
+      - key: AXIS_SMTP_DE
+        sync: false
+      - key: AXIS_URL_BASE
+        sync: false
+      - key: AXIS_CONTATO
+        sync: false

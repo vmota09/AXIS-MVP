@@ -1,15 +1,4 @@
-"""
-Retentativa da camada de visão em falha transitória.
-
-O que estes testes protegem: no primeiro uso real da bancada, as 7 fotos do
-IFC falharam em sequência com HTTP 503 "high demand". Havia retentativa, mas
-sem espera nenhuma entre as tentativas — contra sobrecarga de servidor, as
-duas chamadas falham no mesmo milissegundo.
-
-O outro lado importa igual: erro permanente (chave errada, modelo inexistente)
-NÃO pode ser repetido. Repetir prende o auditor em campo esperando por algo
-que não vai mudar.
-"""
+"""Retentativa da camada de visão em falha transitória."""
 
 import urllib.error
 

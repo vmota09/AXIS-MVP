@@ -1,25 +1,7 @@
-"""
-Parâmetros normativos da ABNT NBR 9050:2020 e NBR 16537:2016.
+"""Parâmetros da ABNT NBR 9050:2020 e NBR 16537:2016.
 
-REGRA DE OURO DESTE ARQUIVO
----------------------------
-Este é o único lugar do sistema onde limites normativos podem existir.
-Nenhum outro módulo pode conter número mágico de norma. Nenhum limite pode
-ser calculado, inferido ou gerado por modelo de linguagem — todos são
-constantes fixas, versionadas e testadas.
-
-Isso atende ao RNF02 do projeto: "os relatórios não podem sofrer alucinações
-matemáticas; as métricas devem estar estritamente vinculadas à base estática
-da NBR 9050".
-
-VERIFICAÇÃO PENDENTE
---------------------
-Os valores abaixo são os amplamente publicados da norma. Antes de qualquer
-uso com valor de laudo, cada constante deve ser conferida contra o texto
-oficial da ABNT NBR 9050:2020 e a referência de item atualizada no campo
-`item`. O IFC pode ter acesso institucional via convênio ABNT / Target GEDWeb.
-
-Marque como verificado alterando `VERIFICADO_CONTRA_NORMA_OFICIAL = True`.
+Único lugar do sistema com limite normativo (regra nº1). Valores ainda não
+conferidos contra o texto oficial: ver VERIFICADO_CONTRA_NORMA_OFICIAL.
 """
 
 from dataclasses import dataclass, field
@@ -46,9 +28,7 @@ class Parametro:
     observacao: str = ""
 
 
-# ---------------------------------------------------------------------------
 # ROTA EXTERNA / CALÇADA
-# ---------------------------------------------------------------------------
 
 CALCADA_FAIXA_LIVRE = Parametro(
     codigo="CAL01",
@@ -81,9 +61,7 @@ CALCADA_INCLINACAO_TRANSVERSAL = Parametro(
 )
 
 
-# ---------------------------------------------------------------------------
 # DESNÍVEIS E SOLEIRAS
-# ---------------------------------------------------------------------------
 
 DESNIVEL_DISPENSA_TRATAMENTO = Parametro(
     codigo="DES01",
@@ -107,9 +85,7 @@ DESNIVEL_CHANFRO_MAX = Parametro(
 )
 
 
-# ---------------------------------------------------------------------------
 # RAMPAS
-# ---------------------------------------------------------------------------
 
 RAMPA_INCLINACAO_MAX = Parametro(
     codigo="RAM01",
@@ -150,8 +126,6 @@ RAMPA_PATAMAR_COMPRIMENTO = Parametro(
     minimo=1.20,
 )
 
-# Limites de desnível por faixa de inclinação (Tabela da NBR 9050:2020, item 6.6.2)
-# Formato: (inclinacao_min_exclusiva, inclinacao_max_inclusiva, desnivel_max_m)
 RAMPA_TABELA_DESNIVEL = (
     (0.00, 5.00, None),   # sem limite de desnível por segmento
     (5.00, 6.25, 1.50),
@@ -159,9 +133,7 @@ RAMPA_TABELA_DESNIVEL = (
 )
 
 
-# ---------------------------------------------------------------------------
 # CORRIMÃOS E GUARDA-CORPOS
-# ---------------------------------------------------------------------------
 
 CORRIMAO_ALTURA_SUPERIOR = Parametro(
     codigo="COR01",
@@ -214,9 +186,7 @@ CORRIMAO_PROLONGAMENTO = Parametro(
 )
 
 
-# ---------------------------------------------------------------------------
 # PORTAS E ENTRADA
-# ---------------------------------------------------------------------------
 
 PORTA_VAO_LIVRE = Parametro(
     codigo="POR01",
@@ -258,9 +228,7 @@ MACANETA_ALTURA = Parametro(
 )
 
 
-# ---------------------------------------------------------------------------
 # SINALIZAÇÃO TÁTIL E VISUAL
-# ---------------------------------------------------------------------------
 
 PISO_TATIL_ALERTA_LARGURA = Parametro(
     codigo="TAT01",
@@ -304,9 +272,7 @@ SIA_PRESENTE = Parametro(
 )
 
 
-# ---------------------------------------------------------------------------
 # ÍNDICE — usado pelo motor de regras e pelo laudo
-# ---------------------------------------------------------------------------
 
 TODOS_PARAMETROS = {
     p.codigo: p
@@ -323,8 +289,6 @@ TODOS_PARAMETROS = {
     ]
 }
 
-# Peso de cada severidade no cálculo do índice de conformidade.
-# Critério: um item crítico pesa 5x um item de baixa gravidade.
 PESO_SEVERIDADE = {
     "critico": 5,
     "alto": 3,
@@ -334,14 +298,7 @@ PESO_SEVERIDADE = {
 
 
 def graus_para_percentual(graus: float) -> float:
-    """Converte inclinação em graus (leitura do inclinômetro do celular) para
-    percentual, que é a unidade usada pela NBR 9050.
-
-    O celular mede ângulo; a norma fala em porcentagem. Esta é a ponte entre
-    o sensor e a norma — provavelmente a função mais usada do sistema inteiro.
-
-    8,33% corresponde a aproximadamente 4,764 graus.
-    """
+    """Graus do inclinômetro para percentual, a unidade da NBR 9050."""
     from math import tan, radians
     return tan(radians(graus)) * 100.0
 
