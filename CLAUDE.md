@@ -1602,6 +1602,36 @@ Publicado no Render (Starter + disco). O primeiro uso pelo celular mostrou:
   grafite (ilegível) — corrigida.
 - **Convite:** painel com link, copiar, WhatsApp e e-mail.
 
+## Assinatura eletrônica simples — temporária (out/2026)
+
+Pedido explícito: botão "Assinar laudo" para a engenheira usar no piloto. Não
+contradiz a decisão "o AXIS não assina": é o **registro da declaração** de
+quem revisou, declarado como tal no próprio laudo.
+
+- `POST /api/laudo/{id}/assinar` (só o dono do laudo). Exige nome, conselho,
+  registro e ART/RRT completos (mesma regra de tudo-ou-nada de
+  `responsavel.py`) e o aceite da declaração "revisei e assumo a
+  responsabilidade técnica".
+- Grava nome, registro, ART/RRT, conta, data/hora (Brasília) e o **SHA-256 do
+  conteúdo revisado**, calculado antes de a assinatura entrar. O código curto
+  impresso no laudo são os 12 primeiros caracteres desse hash.
+- O laudo diz: "Assinatura eletrônica simples, sem certificado digital
+  ICP-Brasil". O aviso "Documento preliminar" continua.
+- Assinar duas vezes dá 409; o PDF em cache é apagado para não circular a
+  versão sem assinatura. Coluna `assinado_em` fora do INSERT, para um novo
+  `salvar` não apagá-la.
+- **O selo "Assinado" do Histórico era sorteado** pelo último caractere do id
+  (≈2 de cada 3 laudos apareciam assinados sem ninguém ter assinado). Removido:
+  agora vem de `assinado_em`.
+
+**Achado junto:** o aviso "Documento preliminar" **não saía em laudo nenhum**:
+`gerar_html` reaproveitava a variável `aviso` para a frase de cobertura e
+sobrescrevia a ressalva. Corrigido, com teste.
+
+**Outros:** foto pela câmera ou pela galeria (sem `capture`); resultado com
+"Baixar laudo (PDF)" e "Abrir laudo (PDF)", com queda para HTML se o servidor
+não gerar PDF.
+
 ## Contexto do projeto
 
 Projeto de extensão universitária do IFC — Campus Camboriú, em processo de

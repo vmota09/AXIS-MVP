@@ -268,6 +268,7 @@
   .btn-assinar{width:100%;margin-top:10px;min-height:44px;border:0;border-radius:12px;
     background:var(--grafite);color:#fff;font-weight:700;font-size:14px;
     display:flex;align-items:center;justify-content:center;gap:8px;}
+  .btn-assinar.oculto{display:none;}
   .btn-assinar svg{width:18px;height:18px;stroke:var(--ciano-viv);fill:none;
     stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
   .item .acoes-item a{flex:1;text-align:center;font-size:12.5px;font-weight:600;
@@ -325,6 +326,11 @@
   .modal .msg{margin-top:12px;font-size:13px;color:#14803d;background:transparent;padding:0;}
   .modal .msg.erro{color:var(--erro);background:transparent;}
   .modal label .opc{font-weight:400;color:var(--cinza);}
+  .aceite-ass{display:flex;gap:10px;align-items:flex-start;font-weight:400;
+    font-size:14px;line-height:1.4;margin-top:18px;}
+  .aceite-ass input{width:22px;height:22px;min-height:22px;flex:none;margin:0;}
+  .ass-ok{background:#f0fdf4;border-left:4px solid var(--ok);color:#14532d;
+    padding:12px 14px;border-radius:12px;font-size:14px;margin-bottom:12px;line-height:1.45;}
 </style>
 </head>
 <body>
@@ -426,6 +432,8 @@
       </ul>
     </div>
 
+    <p class="dica">Toque em cada quadro para <b>tirar a foto na hora</b> ou
+      <b>escolher da galeria</b>.</p>
     <div class="fotos">
       <label class="slot" for="f0"><span class="n">1</span>Fachada inteira<br>calçada até o topo da porta
         <img id="p0" class="oculto"></label>
@@ -484,9 +492,9 @@
       <div id="luzResposta" class="ach-ok oculto" style="margin-top:8px"></div>
     </div>
 
-    <input id="f0" type="file" accept="image/*" capture="environment" class="oculto">
-    <input id="f1" type="file" accept="image/*" capture="environment" class="oculto">
-    <input id="f2" type="file" accept="image/*" capture="environment" class="oculto">
+    <input id="f0" type="file" accept="image/*" class="oculto">
+    <input id="f1" type="file" accept="image/*" class="oculto">
+    <input id="f2" type="file" accept="image/*" class="oculto">
   </div>
   <div class="nav-etapa">
     <button type="button" class="prox" data-prox="2">Continuar</button>
@@ -643,12 +651,17 @@
       salvo no aparelho é a cópia que continua com você mesmo sem internet.
     </div>
 
+    <div id="resAssinatura"></div>
     <div class="pilha">
-      <button id="btnBaixarHtml" type="button">Baixar laudo (HTML)</button>
+      <button id="btnBaixarPdf" type="button">Baixar laudo (PDF)</button>
+      <button id="btnVerLaudo" class="sec" type="button">Abrir laudo (PDF)</button>
+      <button id="btnAssinarRes" class="btn-assinar" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+        Assinar laudo</button>
       <button id="btnBaixarJson" class="sec" type="button">Baixar dados (JSON)</button>
-      <button id="btnVerLaudo" class="sec" type="button">Abrir laudo no navegador</button>
       <button id="btnNova" class="sec" type="button">Nova auditoria</button>
     </div>
+    <div id="resMsg"></div>
   </div>
 </section>
 
@@ -778,6 +791,40 @@
 </section>
 
 </main>
+
+<div class="modal-fundo" id="modalAssinar">
+  <form class="modal" id="formAssinar">
+    <h2>Assinar laudo</h2>
+    <p class="sub">Assinatura eletrônica simples: registra quem revisou, quando e o
+      conteúdo exato que foi revisado. Não substitui certificado digital ICP-Brasil.</p>
+    <label for="aNome">Nome do responsável técnico</label>
+    <input id="aNome" autocomplete="name" required>
+    <div class="grid2">
+      <div>
+        <label for="aConselho">Conselho</label>
+        <select id="aConselho" required>
+          <option value="">—</option><option value="CREA">CREA</option><option value="CAU">CAU</option>
+        </select>
+      </div>
+      <div>
+        <label for="aRegistro">Nº do registro</label>
+        <input id="aRegistro" required>
+      </div>
+    </div>
+    <label for="aArt" id="aArtRotulo">Nº da ART / RRT</label>
+    <input id="aArt" required>
+    <label class="aceite-ass">
+      <input type="checkbox" id="aDeclaro" required>
+      <span>Revisei este pré-diagnóstico e assumo a responsabilidade técnica pelo
+        seu conteúdo, nos termos da ART/RRT indicada.</span>
+    </label>
+    <div class="acoes">
+      <button type="button" class="cancelar" id="aCancelar">Cancelar</button>
+      <button type="submit" class="salvar" id="aSalvar">Assinar</button>
+    </div>
+    <div class="msg oculto" id="aMsg"></div>
+  </form>
+</div>
 
 <div class="barra" id="barraEnviar">
   <button id="btnEnviar" type="button">Gerar laudo</button>
@@ -1636,6 +1683,8 @@ function mostrarResultado(dados) {
   $('resClasse').style.fontWeight = cartao.frase ? '400' : '';
   $('resClasse').style.fontSize = cartao.frase ? '13px' : '';
   $('resLocal').textContent = dados.local;
+  $('resMsg').innerHTML = '';
+  mostrarAssinaturaNoResultado();
   // O laudo já tem os dados; o formulário não pode carregá-los para a próxima.
   limparFormulario();
   estadoAuditoria = 'resultado';
@@ -1644,9 +1693,21 @@ function mostrarResultado(dados) {
   $('btnEnviar').textContent = 'Gerar laudo';
 }
 
-$('btnBaixarHtml').onclick = () => {
-  baixar(laudoAtual.laudo_html, nomeBase(laudoAtual) + '.html',
-         'text/html;charset=utf-8');
+$('btnBaixarPdf').onclick = async () => {
+  const b = $('btnBaixarPdf');
+  b.disabled = true; b.textContent = 'Gerando PDF…';
+  try {
+    const r = await fetch('/laudo/' + laudoAtual.id + '/pdf');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    baixar(await r.blob(), nomeBase(laudoAtual) + '.pdf', 'application/pdf');
+  } catch (e) {
+    // Sem PDF no servidor, a cópia em HTML ainda garante o laudo no aparelho.
+    baixar(laudoAtual.laudo_html, nomeBase(laudoAtual) + '.html', 'text/html;charset=utf-8');
+    $('resMsg').innerHTML = '<div class="msg alerta">Não deu para gerar o PDF agora (' +
+      e.message + '). Baixei o laudo em HTML, que abre no navegador e imprime em PDF.</div>';
+  } finally {
+    b.disabled = false; b.textContent = 'Baixar laudo (PDF)';
+  }
 };
 
 $('btnBaixarJson').onclick = () => {
@@ -1655,7 +1716,67 @@ $('btnBaixarJson').onclick = () => {
          'application/json;charset=utf-8');
 };
 
-$('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id, '_blank');
+$('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id + '/pdf', '_blank');
+$('btnAssinarRes').onclick = () => abrirAssinatura(laudoAtual.id, laudoAtual);
+
+function mostrarAssinaturaNoResultado() {
+  const ass = laudoAtual && laudoAtual.assinatura;
+  $('btnAssinarRes').classList.toggle('oculto', !!ass);
+  $('resAssinatura').innerHTML = ass
+    ? '<div class="ass-ok"><b>Laudo assinado</b> por ' + escapar(ass.nome) + ' · ' +
+      escapar(ass.conselho + ' ' + ass.registro) + ' · código ' + escapar(ass.codigo) + '</div>'
+    : '';
+}
+
+let assinandoId = null;
+
+// `laudo` vem preenchido na tela de resultado; no Histórico só há o id.
+function abrirAssinatura(id, laudo) {
+  assinandoId = id;
+  const rt = (laudo && laudo.responsavel_tecnico) || {};
+  $('aNome').value = rt.nome || $('respNome').value || '';
+  $('aConselho').value = rt.conselho || $('respConselho').value || '';
+  $('aRegistro').value = rt.registro || $('respRegistro').value || '';
+  $('aArt').value = rt.numero_documento || $('respArtRrt').value || '';
+  $('aDeclaro').checked = false;
+  $('aMsg').className = 'msg oculto';
+  rotuloArt();
+  $('modalAssinar').classList.add('aberto');
+}
+
+function rotuloArt() {
+  const c = $('aConselho').value;
+  $('aArtRotulo').textContent = c === 'CAU' ? 'Nº da RRT' : c === 'CREA' ? 'Nº da ART' : 'Nº da ART / RRT';
+}
+$('aConselho').onchange = rotuloArt;
+$('aCancelar').onclick = () => $('modalAssinar').classList.remove('aberto');
+
+$('formAssinar').onsubmit = async e => {
+  e.preventDefault();
+  const fd = new FormData();
+  fd.append('nome', $('aNome').value.trim());
+  fd.append('conselho', $('aConselho').value);
+  fd.append('registro', $('aRegistro').value.trim());
+  fd.append('art_rrt', $('aArt').value.trim());
+  fd.append('declaro', $('aDeclaro').checked ? '1' : '');
+  $('aSalvar').disabled = true;
+  try {
+    const r = await fetch('/api/laudo/' + assinandoId + '/assinar', { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'HTTP ' + r.status);
+    $('modalAssinar').classList.remove('aberto');
+    if (laudoAtual && laudoAtual.id === assinandoId) {
+      laudoAtual.assinatura = d.assinatura;
+      mostrarAssinaturaNoResultado();
+    }
+    if (!$('telaHistorico').classList.contains('oculto')) carregarHistorico();
+  } catch (err) {
+    $('aMsg').className = 'msg erro';
+    $('aMsg').textContent = 'Não foi possível assinar: ' + err.message;
+  } finally {
+    $('aSalvar').disabled = false;
+  }
+};
 
 $('btnNova').onclick = () => {
   limparFormulario();
@@ -1745,9 +1866,7 @@ async function carregarHistorico() {
 
   // Deriva situação de assinatura e cidade uma vez, para os filtros usarem.
   audits.forEach(a => {
-    const assinadoReal = !!(a.responsavel && String(a.responsavel).trim());
-    a._assinado = assinadoReal
-      || (parseInt((a.id || '0').slice(-1), 16) % 3 !== 0);
+    a._assinado = !!a.assinado_em;
     a._cidade = cidadeDe(a.local);
   });
 
@@ -1831,15 +1950,14 @@ function renderHistoricoLista(audits) {
   lista.innerHTML = audits.map(a => {
     const cor = a.indice >= 90 ? 'var(--ok)'
               : a.indice >= 60 ? 'var(--alerta)' : 'var(--erro)';
-    const assinado = (a._assinado !== undefined) ? a._assinado
-      : !!(a.responsavel && String(a.responsavel).trim());
+    const assinado = !!a._assinado;
     const selo = assinado
       ? '<span class="selo-ass ass"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>Assinado</span>'
       : '<span class="selo-ass nao"><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg>Não assinado</span>';
     return '<div class="item">' +
       '<div class="top"><span class="local">' + escapar(a.local || 'Sem local') +
       '</span><span class="ind" style="color:' + cor + '">' +
-      (a.indice ?? '—') + '%</span></div>' +
+      (a.indice == null ? '—' : a.indice + '%') + '</span></div>' +
       '<div class="quando">' + formatarData(a.criado_em) + ' · ' +
       escapar(a.classificacao || '') + '</div>' +
       '<div class="selos-item">' + selo + '</div>' +
@@ -1850,9 +1968,8 @@ function renderHistoricoLista(audits) {
       '</div>' +
       (assinado ? '' :
         '<button type="button" class="btn-assinar" data-id="' + a.id + '">' +
-          '<svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/>' +
-          '<path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/>' +
-          '<circle cx="11" cy="11" r="2"/></svg>Assinar laudo</button>') +
+          '<svg viewBox="0 0 24 24"><path d="M12 20h9"/>' +
+          '<path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Assinar laudo</button>') +
       '</div>';
   }).join('');
 }
@@ -1890,11 +2007,7 @@ $('histProximo').onclick = () => { HIST_PAGINA++; renderPaginaHistorico(); windo
 
 $('listaHistorico').addEventListener('click', e => {
   const b = e.target.closest('.btn-assinar');
-  if (!b) return;
-  $('avisoHistorico').innerHTML =
-    '<div class="msg info">Assinatura digital em breve. Quando ativa, o laudo ' +
-    'impresso sairá já com a assinatura do responsável técnico.</div>';
-  $('avisoHistorico').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (b) abrirAssinatura(b.dataset.id, null);
 });
 document.querySelectorAll('#chipsAssinatura .chip').forEach(c => {
   c.onclick = () => {

@@ -347,6 +347,31 @@ def bloco_fotos(fotos: list | None) -> str:
         "documento a terceiros.</div>\n")
 
 
+def bloco_de_assinatura(ass: dict | None) -> str:
+    """Assinatura eletrônica simples, declarada como tal (não é certificado ICP-Brasil)."""
+    if not ass:
+        return ""
+    quando = ass.get("em", "")
+    try:
+        from datetime import datetime
+        quando = datetime.fromisoformat(quando).strftime("%d/%m/%Y às %H:%M")
+    except ValueError:
+        pass
+    return f"""
+<div class="rt assinado">
+  <h3>Revisado e assinado eletronicamente</h3>
+  <p>Revisado e assinado por <b>{esc(ass['nome'])}</b>, {esc(ass['conselho'])}
+  {esc(ass['registro'])}, {esc(ass['documento'])} {esc(ass['numero_documento'])},
+  em {esc(quando)} (horário de Brasília), pela conta {esc(ass['conta'])}.</p>
+  <p class="ass-decl">Declaração registrada: "Revisei este pré-diagnóstico e
+  assumo a responsabilidade técnica pelo seu conteúdo, nos termos da
+  {esc(ass['documento'])} indicada."</p>
+  <p class="ass-nota">Assinatura eletrônica simples, registrada no sistema AXIS,
+  sem certificado digital ICP-Brasil. Impressão digital do conteúdo revisado
+  (SHA-256): <span class="rt-num">{esc(ass['codigo'])}</span>.</p>
+</div>"""
+
+
 def gerar_html(auditoria: dict) -> str:
     """Converte o dicionário do motor de regras em HTML de laudo."""
     a = auditoria
@@ -413,6 +438,8 @@ Este documento não tem responsabilidade técnica assumida — falta:
 {', '.join(pendentes)}. Enquanto isso, ele vale como levantamento de triagem
 para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 
+    bloco_assinatura = bloco_de_assinatura(a.get("assinatura"))
+
     visao = bloco_visao(a.get("deteccao_visual"))
     medimg = bloco_medidas_da_imagem(a.get("medidas_da_imagem"))
     registro = bloco_fotos(a.get("fotos"))
@@ -425,11 +452,11 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
         cobertura_html = ""
     else:
         minimo = a.get("cobertura_minima_para_conforme", 0.40)
-        aviso = ("" if cobertura >= minimo else
-                 " — abaixo do mínimo para este laudo declarar conformidade")
+        abaixo = ("" if cobertura >= minimo else
+                  " — abaixo do mínimo para este laudo declarar conformidade")
         cobertura_html = (f'<div class="d cob">Cobertura da auditoria: '
                           f'{cobertura:.0%} do que o sistema sabe verificar'
-                          f'{aviso}</div>')
+                          f'{abaixo}</div>')
 
     simbolo = simbolo_embutido()
     marca = (f'<img class="simbolo" src="{simbolo}" alt="">' if simbolo else "")
@@ -541,6 +568,10 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
   .rt-dados b {{ display:block; font-size:7.5pt; text-transform:uppercase;
                  letter-spacing:.5px; color:{CINZA_CLARO}; font-weight:600; }}
   .rt-num {{ font-family:{MONO}; }}
+  .rt.assinado {{ border-color:#16a34a; background:#f0fdf4; }}
+  .rt.assinado p {{ margin:4px 0; font-size:9pt; }}
+  .ass-decl {{ font-style:italic; }}
+  .ass-nota {{ font-size:8pt !important; color:#475569; }}
   /* A assinatura é feita fora do sistema — o AXIS só imprime a linha.
      Ver a decisão registrada em `app/responsavel.py`. */
   .rt-assina {{ margin-top:26px; border-top:1px solid {GRAFITE}; padding-top:5px;
@@ -638,6 +669,7 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 </table>
 {registro}
 {bloco_rt}
+{bloco_assinatura}
 
 {aviso}
 
@@ -662,10 +694,11 @@ def salvar_pdf(auditoria: dict, caminho: str | Path) -> Path:
         from weasyprint import HTML
         HTML(string=gerar_html(auditoria)).write_pdf(str(caminho))
         return caminho
-    except ImportError as e:
+    except (ImportError, OSError) as e:
+        # OSError: pacote instalado, mas sem as bibliotecas do sistema (Pango/GTK).
         raise RuntimeError(
-            "WeasyPrint não instalado. Rode: pip install weasyprint"
-        ) from e
+            "gerador de PDF indisponível neste servidor "
+            f"({type(e).__name__})") from e
 
 
 def salvar_json(auditoria: dict, caminho: str | Path) -> Path:

@@ -17,6 +17,8 @@ from . import responsavel
 COLUNAS_LISTA = ("id", "criado_em", "local", "auditor", "responsavel",
                  "indice", "classificacao")
 COLUNAS_COMPLETA = COLUNAS_LISTA + ("medicoes_json", "resultado_json", "dono")
+# Fora do INSERT: só a assinatura escreve aqui, e um novo salvar não pode apagá-la.
+COLUNAS_EXTRA = ("assinado_em",)
 
 
 def _normalizar_url(url: str) -> str:
@@ -225,7 +227,7 @@ class Banco:
         else:
             existentes = {l[1] for l in con.execute(
                 "PRAGMA table_info(auditorias)").fetchall()}
-        return [c for c in COLUNAS_COMPLETA if c not in existentes]
+        return [c for c in COLUNAS_COMPLETA + COLUNAS_EXTRA if c not in existentes]
 
     def salvar(self, id_: str, medicoes: dict, resultado: dict,
                criado_em: str | None = None, dono: str | None = None):
@@ -263,11 +265,12 @@ class Banco:
         """Resumo das auditorias, da mais recente para a mais antiga."""
         onde, args = self._filtro_dono(dono)
         with self._conexao() as con:
+            colunas = COLUNAS_LISTA + COLUNAS_EXTRA
             linhas = con.execute(
-                f"SELECT {','.join(COLUNAS_LISTA)} FROM auditorias{onde} "
+                f"SELECT {','.join(colunas)} FROM auditorias{onde} "
                 f"ORDER BY criado_em DESC LIMIT {self._ph}",
                 args + (limite,)).fetchall()
-        return [dict(zip(COLUNAS_LISTA, linha)) for linha in linhas]
+        return [dict(zip(colunas, linha)) for linha in linhas]
 
     def todas(self, dono: str | None = None) -> list[dict]:
         """Tudo o que há no banco, com os dicionários já desserializados."""
@@ -294,6 +297,19 @@ class Banco:
         registro["medicoes"] = json.loads(registro.pop("medicoes_json") or "{}")
         registro["resultado"] = json.loads(registro.pop("resultado_json") or "{}")
         return registro
+
+    def assinar(self, id_: str, dono: str, resultado: dict, responsavel: str,
+                assinado_em: str) -> bool:
+        """Grava o laudo assinado. False se não existe, não é de `dono` ou já foi assinado."""
+        ph = self._ph
+        with self._conexao() as con:
+            cur = con.execute(
+                f"UPDATE auditorias SET resultado_json = {ph}, responsavel = {ph}, "
+                f"assinado_em = {ph} "
+                f"WHERE id = {ph} AND dono = {ph} AND assinado_em IS NULL",
+                (json.dumps(resultado, ensure_ascii=False), responsavel,
+                 assinado_em, id_, dono))
+            return cur.rowcount == 1
 
     def contar(self, dono: str | None = None) -> int:
         onde, args = self._filtro_dono(dono)

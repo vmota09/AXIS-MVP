@@ -194,3 +194,12 @@ def test_laudo_sem_dados_nao_imprime_zero_por_cento():
     assert "ausência de medição" in html
     # e a classificação não aparece duplicada no cartão
     assert '<div class="c">' not in html
+
+
+def test_laudo_preliminar_declara_que_a_norma_nao_foi_conferida():
+    """A variável do aviso era sobrescrita pela frase de cobertura e o aviso sumia."""
+    from app import nbr9050, report, rules
+    assert nbr9050.VERIFICADO_CONTRA_NORMA_OFICIAL is False
+    r = rules.auditar({"local": "x", "rampa_inclinacao_pct": 9})
+    r["id"] = "t"
+    assert "Documento preliminar" in report.gerar_html(r)

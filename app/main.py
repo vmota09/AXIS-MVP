@@ -1,9 +1,11 @@
 """API do AXIS."""
 
+import hashlib
 import json
 import os
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, Response, UploadFile
@@ -12,8 +14,8 @@ from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
 from fastapi.staticfiles import StaticFiles
 
 from . import (anonimizar, banco, config, contas, contraste, email_envio,
-               evidencia, exportar, limite, rascunho, report, rules,
-               saneamento, versao, vision)
+               evidencia, exportar, limite, rascunho, report, responsavel,
+               rules, saneamento, versao, vision)
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -596,6 +598,58 @@ def _resultado_do_dono(request: Request, id_: str) -> dict | None:
     """
     registro = BD.obter(id_, dono=_usuario(request))
     return registro["resultado"] if registro else None
+
+
+@app.post("/api/laudo/{id_}/assinar")
+async def assinar_laudo(request: Request, id_: str,
+                        nome: str = Form(default=""), conselho: str = Form(default=""),
+                        registro: str = Form(default=""), art_rrt: str = Form(default=""),
+                        declaro: str = Form(default="")):
+    """Assinatura eletrônica simples pelo responsável técnico.
+
+    Temporária, até haver certificado ICP-Brasil: registra quem revisou, com
+    que registro e ART/RRT, quando, pela conta de quem, e a impressão digital
+    do conteúdo revisado. O laudo declara que não é assinatura com certificado.
+    """
+    dono = _usuario(request)
+    registro_bd = BD.obter(id_, dono=dono)
+    if not registro_bd:
+        return JSONResponse({"erro": "laudo não encontrado"}, status_code=404)
+    resultado = registro_bd["resultado"]
+    if resultado.get("assinatura"):
+        return JSONResponse({"erro": "este laudo já foi assinado"}, status_code=409)
+
+    rt = responsavel.normalizar({"resp_nome": nome, "resp_conselho": conselho,
+                                 "resp_registro": registro, "resp_art_rrt": art_rrt})
+    if not rt["completo"]:
+        return JSONResponse({"erro": "falta: " + ", ".join(rt["pendencias"])},
+                            status_code=400)
+    if declaro.strip().lower() not in ("1", "true", "sim"):
+        return JSONResponse({"erro": "é preciso confirmar a declaração de revisão"},
+                            status_code=400)
+
+    # A impressão digital é do conteúdo que a pessoa revisou, antes de receber a assinatura.
+    sha = hashlib.sha256(json.dumps(
+        resultado, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    agora = datetime.now(timezone(timedelta(hours=-3)))   # Brasília, sem horário de verão
+    assinatura = {
+        "nome": rt["nome"], "conselho": rt["conselho"], "registro": rt["registro"],
+        "documento": rt["documento"], "numero_documento": rt["numero_documento"],
+        "conta": dono, "em": agora.isoformat(timespec="seconds"),
+        "sha256": sha, "codigo": "-".join(sha[i:i + 4] for i in (0, 4, 8)).upper(),
+        "tipo": "assinatura eletrônica simples",
+    }
+    resultado["responsavel_tecnico"] = rt
+    resultado["assinatura"] = assinatura
+
+    if not BD.assinar(id_, dono, resultado, responsavel.descricao(rt),
+                      assinatura["em"]):
+        return JSONResponse({"erro": "este laudo já foi assinado"}, status_code=409)
+
+    (LAUDOS / f"{id_}.html").write_text(report.gerar_html(resultado), encoding="utf-8")
+    report.salvar_json(resultado, LAUDOS / f"{id_}.json")
+    (LAUDOS / f"{id_}.pdf").unlink(missing_ok=True)    # o PDF em cache é da versão sem assinatura
+    return JSONResponse({"ok": True, "assinatura": assinatura})
 
 
 @app.get("/laudo/{id_}", response_class=HTMLResponse)
