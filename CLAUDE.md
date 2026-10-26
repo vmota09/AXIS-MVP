@@ -1579,6 +1579,29 @@ uma a três linhas; a explicação longa de cada decisão vive neste arquivo.
 Ao escrever código novo, siga o mesmo padrão: comentário curto no código,
 contexto aqui.
 
+## Primeiro uso real no iPhone — correções (out/2026)
+
+Publicado no Render (Starter + disco). O primeiro uso pelo celular mostrou:
+
+- **Inclinômetro dava 200%+ com o celular levemente inclinado.** A conta pegava
+  o maior entre beta e gamma, pensada para o celular apoiado de lado; na mão
+  ela lia 60–90°. Agora mede a inclinação do **plano** com o celular deitado na
+  rampa, tela para cima: `acos(|cos β · cos γ|)`. Acima de 20° não há leitura
+  (celular fora de posição). **Sensor sem dado virava 0° e "CONFORME"** — falso
+  conforme pela regra nº5; agora não há leitura nenhuma.
+- **Aba "Auditar" jogava para a tela inicial** no meio da auditoria. Agora volta
+  para a etapa em andamento ou para o resultado. O formulário é limpo quando o
+  laudo sai (auditor e responsável técnico ficam).
+- **Gemini lento:** uma chamada levou 69 s e a mesma, depois, 8 s — oscilação do
+  plano gratuito, não "thinking". Espera máxima caiu para 40 s com uma
+  repetição (pior caso ~85 s, antes ~6 min). Ativar faturamento ajuda; uma chave
+  de quem assina o "Gemini Pro" (app de conversa) não muda nada na API.
+- **iPhone:** "Gerar laudo" fixo ficava atrás da tab bar e o botão flutuante de
+  Suporte cobria os botões. "Gerar laudo" voltou para o fluxo da página e o
+  Suporte foi para o Perfil. Legenda do resultado estava cinza-escuro sobre
+  grafite (ilegível) — corrigida.
+- **Convite:** painel com link, copiar, WhatsApp e e-mail.
+
 ## Contexto do projeto
 
 Projeto de extensão universitária do IFC — Campus Camboriú, em processo de
