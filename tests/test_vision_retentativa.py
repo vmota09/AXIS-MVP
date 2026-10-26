@@ -53,7 +53,7 @@ def test_503_e_repetido_com_espera_e_depois_da_certo(monkeypatch, foto, sem_espe
 
     def falso_urlopen(req, timeout=None):
         tentativas.append(1)
-        if len(tentativas) < 3:
+        if len(tentativas) < 2:
             raise erro_http(503)
         return RespostaFalsa('{"tem_rampa": true, "tem_degrau_entrada": false,'
                              ' "tem_corrimao": false, "tem_piso_tatil_alerta":'
@@ -65,7 +65,7 @@ def test_503_e_repetido_com_espera_e_depois_da_certo(monkeypatch, foto, sem_espe
 
     assert "erro" not in r
     assert r["tem_rampa"] is True
-    assert len(tentativas) == 3
+    assert len(tentativas) == 2
     assert sem_espera, "repetiu sem esperar — é isso que não resolve um 503"
 
 

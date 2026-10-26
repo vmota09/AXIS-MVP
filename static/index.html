@@ -19,13 +19,14 @@
     --borda:#e5e5ea; --sep:#ececf0;
     --fundo:#f2f2f7;                    /* cinza agrupado clássico do iOS */
     --card:#ffffff; --raio:14px; --raio-g:22px;
+    --tab-h:92px;                       /* altura da tab bar flutuante */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html{-webkit-text-size-adjust:100%;}
   body{margin:0;background:var(--fundo);color:var(--tinta);
     font:16px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",
     Roboto,"Helvetica Neue",sans-serif;
-    padding-bottom:calc(180px + env(safe-area-inset-bottom));
+    padding-bottom:calc(var(--tab-h) + 34px + env(safe-area-inset-bottom));
     -webkit-font-smoothing:antialiased;}
 
   /* ---- Barra superior: logo preta em destaque ---- */
@@ -67,17 +68,6 @@
   .tab.ativa .bolha-ic{background:var(--azul-esc);box-shadow:0 4px 12px rgba(0,96,223,.42);}
   .tab.ativa .bolha-ic svg{stroke:#fff;}
   .tab:active{opacity:.7;}
-
-  /* ---- Botão flutuante de contato (acima da tab bar) ---- */
-  .fab{position:fixed;right:18px;z-index:31;width:auto;
-    bottom:calc(120px + env(safe-area-inset-bottom));
-    display:inline-flex;align-items:center;gap:8px;
-    padding:12px 18px;min-height:auto;border:0;border-radius:99px;
-    background:var(--grafite);color:#fff;font-weight:600;font-size:14px;
-    box-shadow:0 8px 22px rgba(16,18,20,.28);cursor:pointer;font-family:inherit;}
-  .fab svg{width:19px;height:19px;stroke:var(--ciano-viv);fill:none;
-    stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-  .fab:active{transform:scale(.96);}
 
   main{padding:16px;max-width:640px;margin:0 auto;}
 
@@ -139,6 +129,9 @@
   button:active{opacity:.82;transform:scale(.99);}
   button.sec{background:var(--azul-claro);color:var(--azul-esc);}
   button:disabled{opacity:.4;}
+  a.botao-link{display:flex;align-items:center;justify-content:center;
+    padding:14px;font-size:17px;font-weight:600;border-radius:14px;
+    background:var(--azul-claro);color:var(--azul-esc);text-decoration:none;}
 
   /* ---- Inclinômetro ---- */
   .nivel{text-align:center;padding:24px 14px;border-radius:var(--raio-g);
@@ -207,12 +200,9 @@
   .lrv-limpar{margin-top:8px;}
 
   /* ---- Barra inferior fixa (fica ACIMA da tab bar flutuante) ---- */
-  .barra{position:fixed;left:0;right:0;bottom:calc(86px + env(safe-area-inset-bottom));
-    z-index:25;
-    background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(20px);
-    -webkit-backdrop-filter:saturate(180%) blur(20px);
-    border-top:.5px solid var(--borda);padding:12px 16px;}
-  .barra button{max-width:640px;margin:0 auto;display:block;}
+  /* No fluxo da página: fixa, ela ficava atrás da tab bar no iPhone. */
+  .barra{max-width:640px;margin:0 auto;padding:0 16px;}
+  .barra button{display:block;}
 
   /* ---- Mensagens ---- */
   .msg{padding:13px 14px;border-radius:12px;font-size:14px;margin-bottom:12px;
@@ -362,11 +352,6 @@
 </nav>
 <span id="contaQuem" class="oculto"></span>
 
-<!-- Botão flutuante: falar com a equipe técnica. Fica acima da tab bar. -->
-<button id="fabContato" class="fab" type="button" aria-label="Falar com a equipe técnica">
-  <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-  <span>Suporte</span>
-</button>
 
 <main>
 
@@ -548,10 +533,10 @@
   <div class="card">
     <h2>3. Inclinação da rampa</h2>
     <p class="dica">
-      Apoie a lateral do celular sobre a superfície da rampa, no sentido da
-      subida, e toque em <b>Congelar leitura</b>. O sensor do aparelho mede o
-      ângulo com precisão típica de 0,1° a 0,5° — suficiente para o limite de
-      8,33% da norma, que equivale a 4,76°.
+      <b>Deite o celular sobre a rampa, com a tela para cima</b>, no meio do
+      caminho de subida, espere o número parar e toque em <b>Congelar leitura</b>.
+      O sensor mede o ângulo com precisão típica de 0,1° a 0,5° — suficiente
+      para o limite de 8,33% da norma, que equivale a 4,76°.
     </p>
 
     <div class="nivel" id="nivel">
@@ -654,9 +639,8 @@
     </div>
 
     <div class="msg alerta">
-      <b>Baixe agora.</b> Este servidor é gratuito e pode reiniciar a qualquer
-      momento, apagando o histórico. O arquivo salvo no seu aparelho é a cópia
-      que ninguém pode apagar.
+      <b>Guarde uma cópia.</b> O laudo fica no seu Histórico, mas o arquivo
+      salvo no aparelho é a cópia que continua com você mesmo sem internet.
     </div>
 
     <div class="pilha">
@@ -672,8 +656,7 @@
 <section id="telaHistorico" class="oculto">
   <div class="card">
     <h2>Histórico</h2>
-    <p class="dica">Auditorias guardadas neste servidor. Exporte com frequência:
-      em hospedagem gratuita o armazenamento é temporário.</p>
+    <p class="dica">Suas auditorias. Só você vê esta lista.</p>
     <div id="avisoHistorico"></div>
     <div class="hist-resumo" id="histResumo"></div>
   </div>
@@ -747,7 +730,25 @@
     <p class="dica">Chame outros profissionais ou instituições para usar o AXIS.
       Compartilhe o link de cadastro.</p>
     <button type="button" id="btnConvidar">Convidar pessoas / instituições</button>
+    <div class="oculto" id="convitePainel" style="margin-top:14px">
+      <label for="conviteLink">Link de cadastro</label>
+      <input id="conviteLink" readonly>
+      <div class="grid2" style="margin-top:10px">
+        <button type="button" class="sec" id="btnCopiarConvite">Copiar link</button>
+        <a class="sec botao-link" id="lnkWhatsConvite" target="_blank" rel="noopener">WhatsApp</a>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <a class="sec botao-link" id="lnkEmailConvite">E-mail</a>
+        <button type="button" class="sec oculto" id="btnMaisConvite">Mais opções</button>
+      </div>
+    </div>
     <div class="msg oculto" id="conviteMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Suporte</h2>
+    <p class="dica">Dúvida ou problema? Fale com a equipe do AXIS.</p>
+    <button type="button" class="sec" id="fabContato">Falar com o suporte</button>
   </div>
 
   <div class="card">
@@ -819,25 +820,40 @@ const $ = id => document.getElementById(id);
     location.href = `mailto:suporte@axis.tech?subject=${assunto}&body=${corpo}`;
   };
 
-  $('btnConvidar').onclick = async () => {
-    const url = location.origin + '/cadastrar';
-    const texto = 'Conheça o AXIS — triagem de acessibilidade pela NBR 9050. '
-                + 'Crie sua conta: ' + url;
+  const conviteUrl = location.origin + '/cadastrar';
+  const conviteTexto = 'Conheça o AXIS — triagem de acessibilidade pela NBR 9050. '
+                     + 'Crie sua conta: ' + conviteUrl;
+
+  $('btnConvidar').onclick = () => {
+    $('conviteLink').value = conviteUrl;
+    $('lnkWhatsConvite').href = 'https://wa.me/?text=' + encodeURIComponent(conviteTexto);
+    $('lnkEmailConvite').href = 'mailto:?subject=' + encodeURIComponent('Convite para o AXIS')
+                              + '&body=' + encodeURIComponent(conviteTexto);
+    // Folha nativa só no celular: no Windows ela abre um painel pobre e confuso.
+    const celular = matchMedia('(pointer: coarse)').matches;
+    $('btnMaisConvite').classList.toggle('oculto', !(navigator.share && celular));
+    $('convitePainel').classList.remove('oculto');
+    $('conviteMsg').classList.add('oculto');
+  };
+
+  $('btnCopiarConvite').onclick = async () => {
     const msg = $('conviteMsg');
-    msg.className = 'msg ok';
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'AXIS', text: texto, url });
-        return;                       // a folha nativa já resolveu
-      }
-      await navigator.clipboard.writeText(texto);
-      msg.textContent = 'Link de convite copiado. É só colar onde quiser.';
-      msg.classList.remove('oculto');
-    } catch (err) {
-      // usuário cancelou a folha, ou clipboard bloqueado: mostra o link
-      msg.textContent = 'Compartilhe este link: ' + url;
-      msg.classList.remove('oculto');
+    let ok = false;
+    try { await navigator.clipboard.writeText(conviteTexto); ok = true; }
+    catch (e) {
+      // Clipboard API bloqueada (navegador embutido, permissão): seleção manual.
+      const campo = $('conviteLink');
+      campo.select(); campo.setSelectionRange(0, campo.value.length);
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
     }
+    msg.className = ok ? 'msg ok' : 'msg erro';
+    msg.textContent = ok ? 'Convite copiado. É só colar na conversa.'
+                         : 'Não deu para copiar sozinho: segure o link acima e copie.';
+  };
+
+  $('btnMaisConvite').onclick = async () => {
+    try { await navigator.share({ title: 'AXIS', text: conviteTexto }); }
+    catch (e) { /* folha fechada pelo usuário */ }
   };
 
   $('formPerfil').onsubmit = async e => {
@@ -905,18 +921,46 @@ const $ = id => document.getElementById(id);
 
 function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
 
+// Inclinação do plano em que o celular está deitado: ângulo entre a
+// perpendicular da tela e a vertical, cos = cos(beta)·cos(gamma). Não depende
+// de para que lado o celular aponta sobre a rampa.
+function inclinacaoDoPlano(beta, gamma) {
+  const r = Math.PI / 180;
+  const c = Math.min(1, Math.abs(Math.cos(beta * r) * Math.cos(gamma * r)));
+  return Math.acos(c) / r;
+}
+
+// Acima disto o celular não está deitado na rampa (está na mão ou em pé).
+const POSICAO_MAX_GRAUS = 20;
+
 function aoOrientar(e) {
-  const beta = e.beta ?? 0, gamma = e.gamma ?? 0;
-  const graus = Math.abs(Math.abs(beta) > Math.abs(gamma) ? beta : gamma);
-  const gNorm = graus > 90 ? 180 - graus : graus;
+  // Sem dado do sensor não há leitura: tratar como 0° daria "conforme" falso.
+  if (e.beta == null || e.gamma == null) return;
+  const graus = inclinacaoDoPlano(e.beta, e.gamma);
+
+  if (graus > POSICAO_MAX_GRAUS) {
+    amostras = [];
+    ultimaLeitura = null;
+    if (!congelado) foraDePosicao();
+    return;
+  }
 
   // Média móvel de 8 amostras suaviza o tremor da mão.
-  amostras.push(gNorm);
+  amostras.push(graus);
   if (amostras.length > 8) amostras.shift();
   const media = amostras.reduce((a, b) => a + b, 0) / amostras.length;
 
   ultimaLeitura = { graus: media, pct: grausParaPct(media) };
   if (!congelado) mostrar(ultimaLeitura);
+}
+
+function foraDePosicao() {
+  $('pct').textContent = '—';
+  $('pct').style.color = '';
+  $('graus').textContent = 'deite o celular sobre a rampa, tela para cima';
+  $('veredito').textContent = '';
+  $('bolha').style.left = '50%';
+  $('bolha').style.background = '';
 }
 
 function mostrar({ graus, pct }) {
@@ -947,7 +991,7 @@ $('btnSensor').onclick = async () => {
     window.addEventListener('deviceorientation', aoOrientar, true);
     $('btnCongelar').disabled = false;
     $('btnSensor').textContent = 'Sensor ativo';
-    aviso('Sensor ativo. Apoie o celular na rampa e congele a leitura.', 'info');
+    aviso('Sensor ativo. Deite o celular sobre a rampa, tela para cima, e congele a leitura.', 'info');
   } catch (err) {
     aviso('Sensor indisponível neste dispositivo ou navegador (' + err.message +
           '). Meça com nível/inclinômetro e digite o valor no campo abaixo. ' +
@@ -958,7 +1002,8 @@ $('btnSensor').onclick = async () => {
 $('btnCongelar').onclick = () => congelado ? descongelar() : congelar();
 
 function congelar() {
-  if (!ultimaLeitura) return aviso('Nenhuma leitura ainda. Mova o aparelho.', 'erro');
+  if (!ultimaLeitura) return aviso('Sem leitura válida. Deite o celular sobre a ' +
+                                   'rampa, com a tela para cima, e espere o número aparecer.', 'erro');
   congelado = true;
 
   // Congelar de novo é refazer a medida: sobrescreve o valor anterior.
@@ -1243,7 +1288,8 @@ $('btnAnalisar').onclick = async () => {
   if (!enviaveis.length) return;
   const b = $('btnAnalisar');
   b.disabled = true; b.textContent = 'Analisando as fotos...';
-  msg('Enviando as fotos para análise...', 'info');
+  msg('Analisando as fotos — costuma levar de 10 a 60 segundos. Pode trocar de ' +
+      'aba: ao voltar em "Auditar", a auditoria continua de onde parou.', 'info');
 
   const fd = new FormData();
   enviaveis.forEach(f => fd.append('fotos', f));
@@ -1428,9 +1474,19 @@ function mostrarTela(nome) {
   window.scrollTo(0, 0);
 }
 
-$('abaAuditoria').onclick = () => mostrarTela('telaInicio');
+// 'inicio' | 'andamento' | 'resultado'. A aba "Auditar" volta para onde a
+// pessoa estava; antes ela caía na tela inicial e parecia ter perdido tudo.
+let estadoAuditoria = 'inicio';
+
+$('abaAuditoria').onclick = () => mostrarTela(
+  estadoAuditoria === 'resultado' ? 'telaResultado'
+  : estadoAuditoria === 'andamento' ? 'telaAuditoria' : 'telaInicio');
 $('abaHistorico').onclick = () => { mostrarTela('telaHistorico'); carregarHistorico(); };
-$('btnComecar').onclick = () => { etapaAtual = 1; mostrarTela('telaAuditoria'); };
+$('btnComecar').onclick = () => {
+  estadoAuditoria = 'andamento';
+  etapaAtual = 1;
+  mostrarTela('telaAuditoria');
+};
 
 const ROTULOS_ETAPA = {
   1: 'Fotos do local', 2: 'Identificação',
@@ -1576,10 +1632,13 @@ function mostrarResultado(dados) {
 
   // A classificação some quando ELA é o destaque — repetir confunde.
   $('resClasse').textContent = cartao.frase ? cartao.legenda : dados.classificacao;
-  $('resClasse').style.color = cartao.frase ? '#475569' : cor;
+  $('resClasse').style.color = cartao.frase ? '#cbd5e1' : cor;   // legível no fundo grafite
   $('resClasse').style.fontWeight = cartao.frase ? '400' : '';
   $('resClasse').style.fontSize = cartao.frase ? '13px' : '';
   $('resLocal').textContent = dados.local;
+  // O laudo já tem os dados; o formulário não pode carregá-los para a próxima.
+  limparFormulario();
+  estadoAuditoria = 'resultado';
   mostrarTela('telaResultado');
   $('btnEnviar').disabled = false;
   $('btnEnviar').textContent = 'Gerar laudo';
@@ -1599,6 +1658,15 @@ $('btnBaixarJson').onclick = () => {
 $('btnVerLaudo').onclick = () => window.open('/laudo/' + laudoAtual.id, '_blank');
 
 $('btnNova').onclick = () => {
+  limparFormulario();
+  estadoAuditoria = 'andamento';
+  etapaAtual = 1;
+  mostrarTela('telaAuditoria');
+};
+
+// Auditor e responsável técnico ficam: se repetem na mesma saída de campo.
+function limparFormulario() {
+  $('local').value = '';
   ['rampaInc', 'rampaLarg', 'rampaDesn', 'soleira', 'portaVao', 'calcada',
    'macanetaAlt'].forEach(id => $(id).value = '');
   ['macaneta', 'sia'].forEach(id => $(id).value = '');
@@ -1631,8 +1699,7 @@ $('btnNova').onclick = () => {
   });
   $('msg').innerHTML = '';
   etapaAtual = 1;
-  mostrarTela('telaAuditoria');
-};
+}
 
 function formatarData(iso) {
   if (!iso) return '';
@@ -1658,15 +1725,9 @@ async function carregarHistorico() {
   }
 
   if (!dados.total) {
-    aviso.innerHTML =
-      '<div class="msg alerta"><b>Nenhuma auditoria neste servidor.</b> ' +
-      'Se você já gerou laudos antes, o servidor reiniciou e o histórico foi ' +
-      'apagado — em hospedagem gratuita o armazenamento é temporário. Os ' +
-      'arquivos que você baixou no aparelho continuam válidos.' +
-      (dados.banco === 'sqlite'
-        ? ' Para não perder de novo, configure um banco externo (DATABASE_URL).'
-        : '') + '</div>';
-    lista.innerHTML = '';
+    aviso.innerHTML = '';
+    lista.innerHTML = '<div class="vazio">Você ainda não gerou nenhum laudo. ' +
+      'Eles aparecem aqui assim que forem gerados.</div>';
     return;
   }
 

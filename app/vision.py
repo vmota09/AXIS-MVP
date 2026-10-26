@@ -8,9 +8,11 @@ from pathlib import Path
 
 MODELO = os.getenv("AXIS_VLM_MODELO", "gemini-3.5-flash-lite")
 
-ESPERAS = (2, 5, 12)
+# Uma repetição só: no plano gratuito a resposta oscila de 8 s a mais de 1 min,
+# e o auditor em campo não pode ficar minutos esperando. Pior caso ~85 s.
+ESPERAS = (3,)
 
-TIMEOUT = int(os.getenv("AXIS_VLM_TIMEOUT", "90"))
+TIMEOUT = int(os.getenv("AXIS_VLM_TIMEOUT", "40"))
 
 LADO_MAXIMO_ENVIO = 1536
 
