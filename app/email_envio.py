@@ -5,7 +5,7 @@ import smtplib
 import ssl
 import sys
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, parseaddr
 
 
 def smtp_configurado() -> bool:
@@ -24,22 +24,10 @@ def montar_link(caminho: str, token: str) -> str:
     return f"{url_base()}{caminho}?token={quote(token)}"
 
 
-def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
-    host = os.getenv("AXIS_SMTP_HOST").strip()
-    porta = int(os.getenv("AXIS_SMTP_PORTA", "587"))
-    usuario = (os.getenv("AXIS_SMTP_USUARIO") or "").strip()
-    senha = os.getenv("AXIS_SMTP_SENHA") or ""
-    remetente = (os.getenv("AXIS_SMTP_DE") or usuario or "nao-responda@axis").strip()
-
-    msg = EmailMessage()
-    msg["Subject"] = assunto
-    msg["From"] = formataddr(("AXIS", remetente))
-    msg["To"] = destino
-    msg.set_content(texto)
-    msg.add_alternative(html, subtype="html")
-
+def _conectar_e_enviar(host: str, porta: int, usuario: str, senha: str,
+                       msg: EmailMessage) -> None:
+    contexto = ssl.create_default_context()
     if porta == 465:
-        contexto = ssl.create_default_context()
         with smtplib.SMTP_SSL(host, porta, context=contexto, timeout=20) as s:
             if usuario:
                 s.login(usuario, senha)
@@ -47,10 +35,38 @@ def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
     else:
         with smtplib.SMTP(host, porta, timeout=20) as s:
             s.ehlo()
-            s.starttls(context=ssl.create_default_context())
+            s.starttls(context=contexto)
             if usuario:
                 s.login(usuario, senha)
             s.send_message(msg)
+
+
+def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
+    host = os.getenv("AXIS_SMTP_HOST").strip()
+    porta = int((os.getenv("AXIS_SMTP_PORTA") or "587").strip())
+    usuario = (os.getenv("AXIS_SMTP_USUARIO") or "").strip()
+    # Senha de app do Gmail é exibida em blocos ("abcd efgh ..."); o espaço não faz parte dela.
+    senha = (os.getenv("AXIS_SMTP_SENHA") or "").replace(" ", "")
+    # AXIS_SMTP_DE pode vir como "Nome <email>" ou só "email".
+    nome, endereco = parseaddr((os.getenv("AXIS_SMTP_DE") or usuario).strip())
+    remetente = formataddr((nome or "AXIS", endereco or usuario or "nao-responda@axis"))
+
+    msg = EmailMessage()
+    msg["Subject"] = assunto
+    msg["From"] = remetente
+    msg["To"] = destino
+    msg.set_content(texto)
+    msg.add_alternative(html, subtype="html")
+
+    try:
+        _conectar_e_enviar(host, porta, usuario, senha, msg)
+    except (smtplib.SMTPServerDisconnected, OSError) as e:
+        # Em hospedagem que corta a 587 (Render), a 465 com SSL direto costuma passar.
+        if porta != 587:
+            raise
+        print(f"AVISO: SMTP na porta 587 falhou ({type(e).__name__}: {e}); "
+              f"tentando a 465.", file=sys.stderr, flush=True)
+        _conectar_e_enviar(host, 465, usuario, senha, msg)
 
 
 def enviar(destino: str, assunto: str, texto: str,
