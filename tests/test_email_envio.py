@@ -79,3 +79,11 @@ def test_se_as_duas_caem_o_fluxo_segue_sem_excecao(smtp, capsys):
     smtp.falhar_em = {587, 465}
     assert email_envio.enviar("ana@exemplo.com", "oi", "texto") is False
     assert "AVISO" in capsys.readouterr().err
+
+
+def test_envio_bem_sucedido_deixa_rastro_no_log(smtp, capsys):
+    """Sem isso, "nenhum log" não distinguia e-mail enviado de pedido ignorado."""
+    email_envio.enviar("vitoria@gmail.com", "oi", "texto")
+    err = capsys.readouterr().err
+    assert "E-mail enviado para vi***@gmail.com" in err
+    assert "vitoria@gmail.com" not in err

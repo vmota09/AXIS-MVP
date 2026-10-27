@@ -8,6 +8,12 @@ from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 
 
+def mascarar(email: str) -> str:
+    """Endereço para log, sem expor a conta inteira: va***@gmail.com."""
+    usuario, _, dominio = (email or "").partition("@")
+    return f"{usuario[:2]}***@{dominio}" if dominio else "***"
+
+
 def smtp_configurado() -> bool:
     """Há servidor SMTP definido? Sem host, o sistema opera em modo dev."""
     return bool((os.getenv("AXIS_SMTP_HOST") or "").strip())
@@ -79,6 +85,7 @@ def enviar(destino: str, assunto: str, texto: str,
         return False
     try:
         _enviar_smtp(destino, assunto, texto, html or texto)
+        print(f"E-mail enviado para {mascarar(destino)}: {assunto}", file=sys.stderr, flush=True)
         return True
     except Exception as e:  # noqa: BLE001 — rede, auth, DNS, TLS…
         print(f"AVISO: falha ao enviar e-mail para {destino} "

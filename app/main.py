@@ -301,6 +301,12 @@ async def verificar(request: Request, token: str = Form(...)):
                          "mensagem": "E-mail verificado. Você já pode entrar."})
 
 
+def _log_recuperacao(endereco: str, motivo: str) -> None:
+    """Só no log do servidor: a resposta ao cliente é sempre a mesma."""
+    print(f"Recuperação de senha para {email_envio.mascarar(endereco)}: {motivo}",
+          file=sys.stderr, flush=True)
+
+
 @app.post("/api/recuperar")
 async def recuperar(request: Request, email: str = Form(...)):
     """Dispara o e-mail de redefinição de senha."""
@@ -316,11 +322,13 @@ async def recuperar(request: Request, email: str = Form(...)):
         return JSONResponse(resposta_padrao)
     # Recusa silenciosa: um 429 aqui revelaria que a conta existe.
     if not _dentro_do_limite("recuperar_email", endereco):
+        _log_recuperacao(endereco, "limite de pedidos por hora atingido, nada enviado")
         return JSONResponse(resposta_padrao)
 
     guardado = BD.hash_do_usuario(endereco)
     perfil = BD.usuario(endereco)
     if not guardado or not perfil or not perfil["email_verificado"]:
+        _log_recuperacao(endereco, "sem conta confirmada com este e-mail, nada enviado")
         return JSONResponse(resposta_padrao)
 
     token = contas.token_redefinicao(endereco, guardado)
