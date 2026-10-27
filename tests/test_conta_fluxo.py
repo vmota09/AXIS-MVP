@@ -252,3 +252,28 @@ def test_trocar_senha_funciona_e_mantem_verificacao(logado):
                                       "senha": "senha-de-teste-123"}).status_code == 401
     assert c.post("/api/login", data={"usuario": "ana@exemplo.com",
                                       "senha": "nova-senha-123"}).status_code == 200
+
+
+# --- recuperação sem e-mail configurado -------------------------------------
+
+def test_sem_smtp_e_fora_do_modo_dev_o_link_de_redefinicao_nao_vaza(cliente, monkeypatch):
+    """Sem isso, quem soubesse o e-mail de alguém trocava a senha dessa pessoa."""
+    c, main = cliente
+    from app import contas
+    main.BD.criar_usuario("ana@exemplo.com", contas.criar_hash("senha-de-teste-123"),
+                          verificado=True)
+    monkeypatch.delenv("AXIS_MODO_DEV", raising=False)
+    r = c.post("/api/recuperar", data={"email": "ana@exemplo.com"})
+    assert r.status_code == 200
+    assert "link" not in r.json()
+    assert c.get("/api/sessao").json()["recuperacao_disponivel"] is False
+
+
+def test_em_modo_dev_a_recuperacao_mostra_o_link(cliente, monkeypatch):
+    c, main = cliente
+    from app import contas
+    main.BD.criar_usuario("ana@exemplo.com", contas.criar_hash("senha-de-teste-123"),
+                          verificado=True)
+    monkeypatch.setenv("AXIS_MODO_DEV", "1")
+    assert "link" in c.post("/api/recuperar", data={"email": "ana@exemplo.com"}).json()
+    assert c.get("/api/sessao").json()["recuperacao_disponivel"] is True

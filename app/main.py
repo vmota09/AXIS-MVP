@@ -175,7 +175,8 @@ def sessao(request: Request):
     perfil = BD.usuario(email) if email else None
     return {"usuario": email, "autenticado": email is not None,
             "perfil": perfil, "ha_usuarios": BD.contar_usuarios() > 0,
-            "email_modo_dev": not email_envio.smtp_configurado()}
+            "email_modo_dev": not email_envio.smtp_configurado(),
+            "recuperacao_disponivel": _recuperacao_disponivel()}
 
 
 def _pagina(nome: str) -> HTMLResponse:
@@ -218,9 +219,24 @@ def tela_privacidade():
     return HTMLResponse(texto, status_code=resposta.status_code)
 
 
-def _link_dev(token_link: str, enviado: bool) -> dict:
-    """Em modo dev (sem SMTP), devolve o link na resposta para poder testar."""
+def _modo_dev() -> bool:
+    return os.getenv("AXIS_MODO_DEV", "").strip() == "1"
+
+
+def _recuperacao_disponivel() -> bool:
+    return email_envio.smtp_configurado() or _modo_dev()
+
+
+def _link_dev(token_link: str, enviado: bool, sensivel: bool = False) -> dict:
+    """Sem SMTP, devolve o link na resposta para dar para testar.
+
+    Link `sensivel` (redefinição de senha) só aparece com AXIS_MODO_DEV=1: na
+    tela de quem pediu, ele deixaria qualquer um trocar a senha de qualquer
+    conta sabendo só o e-mail.
+    """
     if enviado or email_envio.smtp_configurado():
+        return {}
+    if sensivel and not _modo_dev():
         return {}
     return {"modo_dev": True, "link": token_link}
 
@@ -310,7 +326,7 @@ async def recuperar(request: Request, email: str = Form(...)):
     token = contas.token_redefinicao(endereco, guardado)
     link = email_envio.montar_link("/redefinir", token)
     enviado = email_envio.enviar_redefinicao(endereco, link)
-    return JSONResponse({**resposta_padrao, **_link_dev(link, enviado)})
+    return JSONResponse({**resposta_padrao, **_link_dev(link, enviado, sensivel=True)})
 
 
 @app.post("/api/redefinir")

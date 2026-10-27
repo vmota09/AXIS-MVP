@@ -6,6 +6,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+from .saneamento import TIPOS_DE_LOCAL
+
 BASE = Path(__file__).resolve().parent.parent
 
 GRAFITE = "#101214"      # superfície técnica escura
@@ -644,6 +646,8 @@ para uso interno, e não deve ser apresentado a terceiros como laudo.</div>"""
 
 <div class="meta">
   <div><b>Local auditado</b>{esc(a['local'])}</div>
+  {f"<div><b>Cidade</b>{esc(a['cidade'])}</div>" if a.get('cidade') else ""}
+  {f"<div><b>Tipo de local</b>{esc(TIPOS_DE_LOCAL.get(a['tipo_local'], ''))}</div>" if a.get('tipo_local') else ""}
   <div><b>Data</b>{data}</div>
   <div><b>Responsável</b>{esc(a.get('auditor') or 'Não informado')}</div>
   <div><b>Norma de referência</b>{a['norma']}</div>

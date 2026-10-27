@@ -1632,6 +1632,24 @@ sobrescrevia a ressalva. Corrigido, com teste.
 "Baixar laudo (PDF)" e "Abrir laudo (PDF)", com queda para HTML se o servidor
 não gerar PDF.
 
+## Recuperação de senha, cidade e tipo de local (out/2026)
+
+- **Falha de segurança fechada:** sem SMTP, o link de **redefinição de senha**
+  voltava na resposta de `/api/recuperar` — qualquer um que soubesse o e-mail
+  de alguém trocava a senha dessa pessoa no app publicado. Agora esse link só
+  aparece com `AXIS_MODO_DEV=1` (máquina de desenvolvimento; nunca no Render).
+  Sem SMTP e sem modo dev, a tela "Esqueci minha senha" diz que a recuperação
+  não está ativa; a troca é feita pela equipe pelo Shell do Render:
+  `python ferramentas/usuario.py senha EMAIL`. O link de **verificação** de
+  cadastro continua na tela (risco aceito: só confirma a conta recém-criada).
+- **Filtro "Cidade" do Histórico adivinhava a cidade** pelo último pedaço do
+  nome do local ("Hotel — Av. Atlântica, 1200" virava cidade "1200"). A
+  Identificação ganhou os campos **Cidade** e **Tipo de local** (lista fixa em
+  `saneamento.TIPOS_DE_LOCAL`; fora dela é descartado), gravados em colunas
+  próprias; os filtros usam esses campos. Auditorias antigas ficam sem cidade,
+  e não se adivinha.
+- Troca de senha com botão "Mostrar" em cada campo.
+
 ## Contexto do projeto
 
 Projeto de extensão universitária do IFC — Campus Camboriú, em processo de

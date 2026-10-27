@@ -279,6 +279,8 @@ def _consolidar(resultados: list[Resultado], medicoes: dict) -> dict:
 
     return {
         "local": medicoes.get("local", "Local não informado"),
+        "cidade": medicoes.get("cidade"),
+        "tipo_local": medicoes.get("tipo_local"),
         "data": medicoes.get("data"),
         "auditor": medicoes.get("auditor"),
         "responsavel_tecnico": responsavel.normalizar(medicoes),

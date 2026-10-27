@@ -28,6 +28,15 @@
 <script>
 const $ = id => document.getElementById(id);
 
+// Sem e-mail configurado, o link não pode aparecer na tela de quem pede:
+// qualquer um trocaria a senha de qualquer conta. Aí a troca é feita pela equipe.
+fetch('/api/sessao').then(r => r.json()).then(s => {
+  if (s.recuperacao_disponivel) return;
+  $('form').innerHTML = '<div class="msg erro">A recuperação de senha por e-mail ' +
+    'ainda não está ativa. Peça à equipe do AXIS para redefinir sua senha.</div>';
+  document.querySelector('p.sub').textContent = '';
+}).catch(() => {});
+
 $('form').onsubmit = async e => {
   e.preventDefault();
   $('msg').classList.add('oculto');

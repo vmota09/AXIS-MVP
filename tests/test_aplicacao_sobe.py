@@ -71,7 +71,7 @@ def test_cria_o_arquivo_e_a_tabela_na_inicializacao(tmp_path):
     assert "auditorias" in tabelas
     assert {"id", "criado_em", "local", "auditor", "responsavel", "indice",
             "classificacao", "medicoes_json", "resultado_json", "dono",
-            "assinado_em"} == colunas
+            "cidade", "tipo_local", "assinado_em"} == colunas
 
 
 def test_banco_novo_responde_historico_vazio(tmp_path):

@@ -326,6 +326,11 @@
   .modal .msg{margin-top:12px;font-size:13px;color:#14803d;background:transparent;padding:0;}
   .modal .msg.erro{color:var(--erro);background:transparent;}
   .modal label .opc{font-weight:400;color:var(--cinza);}
+  .campo-senha{position:relative;}
+  .campo-senha input{padding-right:84px;}
+  .campo-senha .ver-senha{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:auto;min-height:36px;padding:6px 12px;font-size:14px;font-weight:600;
+    background:transparent;color:var(--azul-esc);border:0;box-shadow:none;}
   .aceite-ass{display:flex;gap:10px;align-items:flex-start;font-weight:400;
     font-size:14px;line-height:1.4;margin-top:18px;}
   .aceite-ass input{width:22px;height:22px;min-height:22px;flex:none;margin:0;}
@@ -508,6 +513,25 @@
     <h2>2. Identificação</h2>
     <label for="local">Local auditado</label>
     <input id="local" placeholder="Ex.: Hotel Bella Vista — Av. Atlântica, 1200">
+    <div class="grid2">
+      <div>
+        <label for="cidade">Cidade</label>
+        <input id="cidade" placeholder="Ex.: Itajaí" autocomplete="address-level2">
+      </div>
+      <div>
+        <label for="tipoLocal">Tipo de local</label>
+        <select id="tipoLocal">
+      <option value="">Selecione</option>
+      <option value="escola">Escola / ensino</option>
+      <option value="saude">Saúde</option>
+      <option value="comercio">Comércio / serviços</option>
+      <option value="hotel">Hotel / turismo</option>
+      <option value="publico">Órgão público</option>
+      <option value="residencial">Residencial</option>
+      <option value="outro">Outro</option>
+        </select>
+      </div>
+    </div>
     <label for="auditor">Responsável pela coleta</label>
     <input id="auditor" placeholder="Seu nome">
 
@@ -683,6 +707,8 @@
     </div>
     <label for="histCidade" style="margin-top:14px">Cidade</label>
     <select id="histCidade"><option value="">Todas as cidades</option></select>
+    <label for="histTipo" style="margin-top:14px">Tipo de local</label>
+    <select id="histTipo"><option value="">Todos os tipos</option></select>
     <label for="histBusca" style="margin-top:14px">Buscar</label>
     <input id="histBusca" type="search" placeholder="Buscar por local…"
            autocapitalize="none">
@@ -965,6 +991,27 @@ const $ = id => document.getElementById(id);
     }
   };
 })();
+
+// Botão "Mostrar" dentro de cada campo de senha da troca de senha.
+['sAtual', 'sNova', 'sNova2'].forEach(id => {
+  const campo = $(id);
+  const caixa = document.createElement('div');
+  caixa.className = 'campo-senha';
+  campo.parentNode.insertBefore(caixa, campo);
+  caixa.appendChild(campo);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ver-senha';
+  b.textContent = 'Mostrar';
+  b.setAttribute('aria-label', 'Mostrar senha');
+  b.onclick = () => {
+    const mostrar = campo.type === 'password';
+    campo.type = mostrar ? 'text' : 'password';
+    b.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+    b.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+  };
+  caixa.appendChild(b);
+});
 
 function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
 
@@ -1440,6 +1487,8 @@ const txt = id => { const v = $(id).value.trim(); return v === '' ? null : v; };
 $('btnEnviar').onclick = async () => {
   const medicoes = {
     local: txt('local') || 'Local não informado',
+    cidade: txt('cidade'),
+    tipo_local: txt('tipoLocal'),
     auditor: txt('auditor'),
     resp_nome: txt('respNome'),
     resp_conselho: txt('respConselho'),
@@ -1788,6 +1837,7 @@ $('btnNova').onclick = () => {
 // Auditor e responsável técnico ficam: se repetem na mesma saída de campo.
 function limparFormulario() {
   $('local').value = '';
+  $('tipoLocal').value = '';
   ['rampaInc', 'rampaLarg', 'rampaDesn', 'soleira', 'portaVao', 'calcada',
    'macanetaAlt'].forEach(id => $(id).value = '');
   ['macaneta', 'sia'].forEach(id => $(id).value = '');
@@ -1867,11 +1917,15 @@ async function carregarHistorico() {
   // Deriva situação de assinatura e cidade uma vez, para os filtros usarem.
   audits.forEach(a => {
     a._assinado = !!a.assinado_em;
-    a._cidade = cidadeDe(a.local);
+    a._cidade = (a.cidade || '').trim();
   });
 
   // Popular o seletor de cidades com os valores distintos encontrados.
   const cidades = [...new Set(audits.map(a => a._cidade).filter(Boolean))].sort();
+  const tipos = [...new Set(audits.map(a => a.tipo_local).filter(Boolean))];
+  $('histTipo').innerHTML = '<option value="">Todos os tipos</option>' +
+    tipos.map(t => '<option value="' + escapar(t) + '">' +
+      escapar(NOME_DO_TIPO[t] || t) + '</option>').join('');
   $('histCidade').innerHTML = '<option value="">Todas as cidades</option>' +
     cidades.map(c => '<option value="' + escapar(c) + '">' + escapar(c) + '</option>').join('');
 
@@ -1879,11 +1933,11 @@ async function carregarHistorico() {
   aplicarFiltrosHistorico();
 }
 
-function cidadeDe(local) {
-  if (!local) return '';
-  const t = String(local).split(/[—,-]/).map(s => s.trim()).filter(Boolean);
-  return (t.length > 1 ? t[t.length - 1] : t[0] || '').slice(0, 40);
-}
+const NOME_DO_TIPO = {
+  escola: 'Escola / ensino', saude: 'Saúde', comercio: 'Comércio / serviços',
+  hotel: 'Hotel / turismo', publico: 'Órgão público', residencial: 'Residencial',
+  outro: 'Outro',
+};
 
 // Filtro combinado: chip de assinatura + cidade + busca por texto.
 let FILTRO_ASS = 'todos';
@@ -1894,10 +1948,12 @@ const HIST_POR_PAGINA = 5;   // poucos locais por página
 function aplicarFiltrosHistorico() {
   const q = $('histBusca').value.trim().toLowerCase();
   const cid = $('histCidade').value;
+  const tipo = $('histTipo').value;
   HIST_FILTRADO = HIST_CACHE.filter(a => {
     if (FILTRO_ASS === 'assinado' && !a._assinado) return false;
     if (FILTRO_ASS === 'nao' && a._assinado) return false;
     if (cid && a._cidade !== cid) return false;
+    if (tipo && a.tipo_local !== tipo) return false;
     if (q && !((a.local || '').toLowerCase().includes(q)
             || (a.classificacao || '').toLowerCase().includes(q))) return false;
     return true;
@@ -2002,6 +2058,7 @@ $('btnExportar').onclick = async () => {
 // Busca por local — filtra a lista já carregada, sem novo fetch.
 $('histBusca').oninput = aplicarFiltrosHistorico;
 $('histCidade').onchange = aplicarFiltrosHistorico;
+$('histTipo').onchange = aplicarFiltrosHistorico;
 $('histAnterior').onclick = () => { if (HIST_PAGINA > 1) { HIST_PAGINA--; renderPaginaHistorico(); window.scrollTo(0,0); } };
 $('histProximo').onclick = () => { HIST_PAGINA++; renderPaginaHistorico(); window.scrollTo(0,0); };
 

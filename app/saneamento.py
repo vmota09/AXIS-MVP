@@ -21,7 +21,19 @@ CAMPOS_NUMERICOS = (
 CAMPOS_TEXTO = (
     "local", "auditor", "data", "macaneta_tipo",
     "resp_nome", "resp_conselho", "resp_registro", "resp_art_rrt",
+    "cidade",
 )
+
+# Valores aceitos em `tipo_local`; o que vier fora da lista é descartado.
+TIPOS_DE_LOCAL = {
+    "escola": "Escola / ensino",
+    "saude": "Saúde",
+    "comercio": "Comércio / serviços",
+    "hotel": "Hotel / turismo",
+    "publico": "Órgão público",
+    "residencial": "Residencial",
+    "outro": "Outro",
+}
 
 CAMPOS_BOOLEANOS = ("sia_presente", "lrv_mesma_luz")
 
@@ -80,6 +92,8 @@ def limpar(medicoes: dict) -> dict:
             novo = _texto(valor)
         elif chave in CAMPOS_BOOLEANOS:
             novo = _booleano(valor)
+        elif chave == "tipo_local":
+            novo = valor if valor in TIPOS_DE_LOCAL else None
         else:
             novo = valor
         if novo is not None:

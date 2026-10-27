@@ -16,7 +16,8 @@ from . import responsavel
 
 COLUNAS_LISTA = ("id", "criado_em", "local", "auditor", "responsavel",
                  "indice", "classificacao")
-COLUNAS_COMPLETA = COLUNAS_LISTA + ("medicoes_json", "resultado_json", "dono")
+COLUNAS_COMPLETA = COLUNAS_LISTA + ("medicoes_json", "resultado_json", "dono",
+                                     "cidade", "tipo_local")
 # Fora do INSERT: só a assinatura escreve aqui, e um novo salvar não pode apagá-la.
 COLUNAS_EXTRA = ("assinado_em",)
 
@@ -243,6 +244,8 @@ class Banco:
             json.dumps(medicoes, ensure_ascii=False),
             json.dumps(resultado, ensure_ascii=False),
             dono,
+            resultado.get("cidade"),
+            resultado.get("tipo_local"),
         )
         marcas = ",".join([self._ph] * len(valores))
         atualiza = ",".join(f"{c}=EXCLUDED.{c}" for c in COLUNAS_COMPLETA[1:])
@@ -265,7 +268,7 @@ class Banco:
         """Resumo das auditorias, da mais recente para a mais antiga."""
         onde, args = self._filtro_dono(dono)
         with self._conexao() as con:
-            colunas = COLUNAS_LISTA + COLUNAS_EXTRA
+            colunas = COLUNAS_LISTA + ("cidade", "tipo_local") + COLUNAS_EXTRA
             linhas = con.execute(
                 f"SELECT {','.join(colunas)} FROM auditorias{onde} "
                 f"ORDER BY criado_em DESC LIMIT {self._ph}",
