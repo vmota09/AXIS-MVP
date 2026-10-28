@@ -117,3 +117,10 @@ def test_sair_encerra_a_sessao(logado):
 def test_diagnostico_de_email_exige_login(cliente):
     c, _ = cliente
     assert c.get("/api/diagnostico/email").status_code == 401
+
+
+def test_script_de_mostrar_senha_abre_sem_login(cliente):
+    """As telas de login e cadastro carregam este script antes de haver sessão."""
+    c, _ = cliente
+    r = c.get("/senha.js")
+    assert r.status_code == 200 and "ver-senha" in r.text

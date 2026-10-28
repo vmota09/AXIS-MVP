@@ -61,3 +61,8 @@ a.botao{display:inline-block;margin-top:18px;padding:15px 24px;
 .estado.ok{background:#eafaf0;color:#137a3e;}
 .estado.erro{background:#fff1f0;color:#c11;}
 .centro{text-align:center;}
+.campo-senha{position:relative;}
+.campo-senha input{padding-right:92px;}
+.campo-senha .ver-senha{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:auto;min-height:40px;margin:0;padding:6px 12px;font-size:15px;font-weight:600;
+  background:transparent;color:var(--azul-esc);border:0;box-shadow:none;}

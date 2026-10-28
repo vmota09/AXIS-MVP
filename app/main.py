@@ -94,7 +94,8 @@ ABERTAS = {
     "/api/redefinir", "/redefinir", "/redefinir.html",
     "/privacidade",
 }
-PREFIXOS_ABERTOS = ("/icons/", "/manifest.webmanifest", "/favicon.ico", "/auth.css")
+PREFIXOS_ABERTOS = ("/icons/", "/manifest.webmanifest", "/favicon.ico", "/auth.css",
+                    "/senha.js")
 
 
 @app.middleware("http")

@@ -992,27 +992,6 @@ const $ = id => document.getElementById(id);
   };
 })();
 
-// Botão "Mostrar" dentro de cada campo de senha da troca de senha.
-['sAtual', 'sNova', 'sNova2'].forEach(id => {
-  const campo = $(id);
-  const caixa = document.createElement('div');
-  caixa.className = 'campo-senha';
-  campo.parentNode.insertBefore(caixa, campo);
-  caixa.appendChild(campo);
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'ver-senha';
-  b.textContent = 'Mostrar';
-  b.setAttribute('aria-label', 'Mostrar senha');
-  b.onclick = () => {
-    const mostrar = campo.type === 'password';
-    campo.type = mostrar ? 'text' : 'password';
-    b.textContent = mostrar ? 'Ocultar' : 'Mostrar';
-    b.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
-  };
-  caixa.appendChild(b);
-});
-
 function grausParaPct(g) { return Math.tan(g * Math.PI / 180) * 100; }
 
 // Inclinação do plano em que o celular está deitado: ângulo entre a
@@ -2092,5 +2071,6 @@ $('btnExportarCsv').onclick = () => {
          'axis_auditorias_' + hoje + '.csv', 'text/csv');
 };
 </script>
+<script src="/senha.js"></script>
 </body>
 </html>
