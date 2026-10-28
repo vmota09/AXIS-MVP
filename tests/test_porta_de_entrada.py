@@ -112,3 +112,8 @@ def test_sair_encerra_a_sessao(logado):
     c, _ = logado
     assert c.post("/api/sair").status_code == 200
     assert c.get("/api/auditorias").status_code == 401
+
+
+def test_diagnostico_de_email_exige_login(cliente):
+    c, _ = cliente
+    assert c.get("/api/diagnostico/email").status_code == 401

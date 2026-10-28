@@ -75,6 +75,47 @@ def _enviar_smtp(destino: str, assunto: str, texto: str, html: str) -> None:
         _conectar_e_enviar(host, 465, usuario, senha, msg)
 
 
+def diagnosticar() -> dict:
+    """Testa conexão, TLS e login em cada porta, sem enviar nada e sem expor a senha."""
+    host = (os.getenv("AXIS_SMTP_HOST") or "").strip()
+    usuario = (os.getenv("AXIS_SMTP_USUARIO") or "").strip()
+    senha = (os.getenv("AXIS_SMTP_SENHA") or "").replace(" ", "")
+    nome, endereco = parseaddr((os.getenv("AXIS_SMTP_DE") or usuario).strip())
+    relatorio = {
+        "host": host or "(vazio)",
+        "porta_configurada": (os.getenv("AXIS_SMTP_PORTA") or "587 (padrão)").strip(),
+        "usuario": mascarar(usuario) if usuario else "(vazio)",
+        "senha_tamanho": len(senha),        # senha de app do Gmail tem 16
+        "remetente": formataddr((nome or "AXIS", endereco or "?")),
+        "url_base": url_base() or "(vazio)",
+        "portas": {},
+    }
+    if not host:
+        return relatorio
+    for porta in (587, 465):
+        etapas = []
+        try:
+            contexto = ssl.create_default_context()
+            if porta == 465:
+                s = smtplib.SMTP_SSL(host, porta, context=contexto, timeout=15)
+                etapas.append("conectou com TLS")
+            else:
+                s = smtplib.SMTP(host, porta, timeout=15)
+                etapas.append("conectou")
+                s.ehlo()
+                s.starttls(context=contexto)
+                etapas.append("TLS ok")
+            with s:
+                if usuario:
+                    s.login(usuario, senha)
+                    etapas.append("login ok")
+            relatorio["portas"][porta] = {"ok": True, "etapas": etapas}
+        except Exception as e:  # noqa: BLE001
+            relatorio["portas"][porta] = {"ok": False, "etapas": etapas,
+                                          "erro": f"{type(e).__name__}: {str(e)[:200]}"}
+    return relatorio
+
+
 def enviar(destino: str, assunto: str, texto: str,
            html: str | None = None) -> bool:
     """Envia o e-mail."""

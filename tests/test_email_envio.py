@@ -87,3 +87,13 @@ def test_envio_bem_sucedido_deixa_rastro_no_log(smtp, capsys):
     err = capsys.readouterr().err
     assert "E-mail enviado para vi***@gmail.com" in err
     assert "vitoria@gmail.com" not in err
+
+
+def test_diagnostico_mostra_onde_quebra_sem_expor_senha(smtp):
+    smtp.falhar_em = {587}
+    r = email_envio.diagnosticar()
+    assert r["portas"][587]["ok"] is False
+    assert "SMTPServerDisconnected" in r["portas"][587]["erro"]
+    assert r["portas"][465] == {"ok": True, "etapas": ["conectou com TLS", "login ok"]}
+    assert r["senha_tamanho"] == 16
+    assert "abcd" not in str(r)

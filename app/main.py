@@ -410,6 +410,12 @@ async def trocar_senha(request: Request, senha_atual: str = Form(...),
     return JSONResponse({"ok": True, "mensagem": "Senha alterada."})
 
 
+@app.get("/api/diagnostico/email")
+def diagnostico_email():
+    """Exige sessão. Mostra onde a conexão com o servidor de e-mail quebra."""
+    return email_envio.diagnosticar()
+
+
 @app.get("/api/saude")
 def saude():
     return {"status": "ok", "versao": app.version}
