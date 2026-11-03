@@ -277,3 +277,23 @@ def test_em_modo_dev_a_recuperacao_mostra_o_link(cliente, monkeypatch):
     monkeypatch.setenv("AXIS_MODO_DEV", "1")
     assert "link" in c.post("/api/recuperar", data={"email": "ana@exemplo.com"}).json()
     assert c.get("/api/sessao").json()["recuperacao_disponivel"] is True
+
+
+def test_cadastro_com_email_ja_confirmado_avisa_o_dono_por_email(cliente, monkeypatch):
+    """Antes nada era enviado e a pessoa esperava um e-mail que não vinha."""
+    c, main = cliente
+    from app import contas, email_envio
+    main.BD.criar_usuario("ana@exemplo.com", contas.criar_hash("senha-de-teste-123"),
+                          verificado=True)
+    enviados = []
+    monkeypatch.setattr(email_envio, "enviar",
+                        lambda destino, assunto, texto, html=None: enviados.append((destino, assunto)) or True)
+    r = c.post("/api/cadastrar", data={"email": "ana@exemplo.com", "senha": "outra-senha-123"})
+    assert r.status_code == 200
+    assert "link" not in r.json()                     # resposta igual à de conta nova
+    assert enviados and enviados[0][0] == "ana@exemplo.com"
+    assert "já tem uma conta" in enviados[0][1]
+    # e a senha antiga continua valendo
+    assert main.BD.hash_do_usuario("ana@exemplo.com")
+    assert c.post("/api/login", data={"usuario": "ana@exemplo.com",
+                                      "senha": "senha-de-teste-123"}).status_code == 200

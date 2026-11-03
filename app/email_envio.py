@@ -169,6 +169,20 @@ def enviar_verificacao(destino: str, link: str) -> bool:
     return enviar(destino, "AXIS — confirme seu e-mail", texto, html)
 
 
+def enviar_conta_existente(destino: str, link_login: str, link_recuperar: str) -> bool:
+    """Alguém tentou cadastrar um e-mail que já tem conta: avisa o dono, sem revelar a terceiros."""
+    texto = (f"Alguem tentou criar uma conta no AXIS com este e-mail, mas voce ja tem "
+             f"uma conta.\n\nPara entrar: {link_login}\nEsqueceu a senha? "
+             f"{link_recuperar}\n\nSe nao foi voce, ignore este e-mail.")
+    html = _html_base(
+        "Você já tem uma conta",
+        "Alguém tentou criar uma conta no AXIS com este e-mail, mas ele já está "
+        "cadastrado. Entre com sua senha ou, se esqueceu, use \"Esqueci minha "
+        "senha\" na tela de entrada. Se não foi você, ignore este e-mail.",
+        link_login, "Entrar no AXIS")
+    return enviar(destino, "AXIS — você já tem uma conta", texto, html)
+
+
 def enviar_redefinicao(destino: str, link: str) -> bool:
     texto = (f"Recebemos um pedido para redefinir a senha da sua conta AXIS.\n\n"
              f"Escolha uma nova senha:\n{link}\n\nO link vale por 1 hora. Se "

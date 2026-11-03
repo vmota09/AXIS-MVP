@@ -273,6 +273,11 @@ async def cadastrar(request: Request,
 
     # Mesma resposta para conta já ativa: não revela quem tem cadastro.
     if existente and existente["email_verificado"]:
+        # Avisa o dono por e-mail em vez de silêncio; a resposta na tela é a mesma.
+        print(f"Cadastro com e-mail já confirmado ({email_envio.mascarar(endereco)}): "
+              f"aviso enviado ao dono.", file=sys.stderr, flush=True)
+        base = email_envio.url_base()
+        email_envio.enviar_conta_existente(endereco, f"{base}/login", f"{base}/recuperar")
         return JSONResponse(resposta_padrao)
 
     BD.criar_usuario(endereco, contas.criar_hash(senha),
